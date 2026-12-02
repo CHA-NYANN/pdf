@@ -56,7 +56,7 @@ class Aplikasi {
         <section><div class="judul-baris"><h2 data-info="berkas-terbaru">Berkas Terbaru</h2>
             <button type="button" class="tombol kecil hantu" data-hapus-terbaru data-info="hapus-terbaru">${ikon("hapus")}<span>Hapus daftar</span></button></div>
           <div class="tabel-wadah"><table class="tabel-terbaru"><thead><tr><th>Nama berkas</th><th>Dibuka</th><th>Ukuran</th><th><span class="sr">Aksi</span></th></tr></thead><tbody><tr><td colspan="4" class="bantu">Memuat…</td></tr></tbody></table></div></section>
-        <section class="pasang"><h2>Pasang Aplikasi</h2>
+        <section class="pasang"${window.lunpiaDesktop ? " hidden" : ""}><h2>Pasang Aplikasi</h2>
           <p class="bantu">Pasang LUNPIA supaya bisa dibuka dari ikon di layar dan tetap berjalan tanpa internet.</p>
           <div class="pasang-tombol">
             <button type="button" class="tombol besar utama" data-pasang="peramban" data-info="pasang-chrome">${ikon("peramban")}<span>Pasang dari Chrome / Edge</span></button>
@@ -282,10 +282,14 @@ class Aplikasi {
       return pesan("Pasang LUNPIA", `${this.terpasang() ? "<p>LUNPIA sudah terpasang di perangkat ini.</p>" : ""}<p>Peramban ini belum menawarkan pemasangan otomatis. Pasang secara manual:</p>${langkah}`);
     }
     const url = UNDUHAN[jenis];
+    const luar = !!url && new URL(url, location.href).origin !== location.origin;
     try {
-      const r = await fetch(url, { method: "HEAD", cache: "no-store" });
-      const tipe = r.headers.get("content-type") || "";
-      if (!r.ok || tipe.includes("text/html")) throw new Error("tidak ada");
+      if (!url) throw new Error("belum diatur");
+      if (!luar) { // berkas di situs ini: pastikan benar-benar ada (bukan halaman cadangan index.html)
+        const r = await fetch(url, { method: "HEAD", cache: "no-store" });
+        const tipe = r.headers.get("content-type") || "";
+        if (!r.ok || tipe.includes("text/html")) throw new Error("tidak ada");
+      }
     } catch (e) {
       return pesan("Berkas pemasang belum tersedia", "<p>Berkas pemasang untuk " + (jenis === "windows" ? "Windows" : "Android") + " belum diunggah ke server ini.</p><p>Sementara itu, gunakan <strong>Pasang dari Chrome / Edge</strong>: hasilnya sama, LUNPIA terpasang sebagai aplikasi.</p>");
     }
@@ -344,7 +348,16 @@ class Aplikasi {
 const app = new Aplikasi();
 window.__lunpia = app; // untuk pengujian otomatis
 
-const perbarui = registerSW({
-  onNeedRefresh() { toast("Versi baru LUNPIA tersedia.", { aksi: { teks: "Muat ulang", fn: () => perbarui(true) }, lama: 120000 }); },
-  onOfflineReady() { toast("LUNPIA siap dipakai tanpa internet.", { jenis: "sukses", lama: 3000 }); },
-});
+const desktop = window.lunpiaDesktop; // ada bila berjalan sebagai aplikasi Windows (Electron, lihat folder desktop/)
+if (desktop) {
+  // berkas di dalam paket aplikasi sudah tersedia tanpa internet; service worker tidak diperlukan
+  desktop.saatBukaBerkas((daftar) => {
+    const b = daftar.map((x) => ({ nama: x.nama, ukuran: x.ukuran, bytes: new Uint8Array(x.bytes), handle: null }));
+    app.bukaBanyak(b, b.length > 1 ? "Gabungan.pdf" : b[0].nama);
+  });
+} else {
+  const perbarui = registerSW({
+    onNeedRefresh() { toast("Versi baru LUNPIA tersedia.", { aksi: { teks: "Muat ulang", fn: () => perbarui(true) }, lama: 120000 }); },
+    onOfflineReady() { toast("LUNPIA siap dipakai tanpa internet.", { jenis: "sukses", lama: 3000 }); },
+  });
+}

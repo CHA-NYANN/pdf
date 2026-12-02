@@ -9,12 +9,15 @@ export const CHROME = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 export const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
 const getJson = (u) => new Promise((ok, gagal) => http.get(u, (r) => { let d = ""; r.on("data", (c) => (d += c)); r.on("end", () => { try { ok(JSON.parse(d)); } catch (e) { gagal(e); } }); }).on("error", gagal));
 
-export async function bukaChrome({ port = 9361, lebar = 1366, tinggi = 860, hp = false } = {}) {
+// program: { exe, args } untuk menjalankan selain Chrome (mis. aplikasi Electron); ukuran layar tidak diubah bila tanpaEmulasi
+export async function bukaChrome({ port = 9361, lebar = 1366, tinggi = 860, hp = false, program = null, tanpaEmulasi = false } = {}) {
   const profil = fs.mkdtempSync(path.join(os.tmpdir(), "lunpia-chrome-"));
-  const proses = spawn(CHROME, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--remote-debugging-port=" + port, "--user-data-dir=" + profil, "about:blank"], { stdio: "ignore" });
-  let tabs = null;
-  for (let i = 0; i < 50 && !tabs; i++) { try { tabs = await getJson(`http://127.0.0.1:${port}/json`); } catch (e) { await tidur(200); } }
-  const tab = tabs.find((t) => t.type === "page");
+  const proses = program
+    ? spawn(program.exe, [...program.args, "--remote-debugging-port=" + port], { stdio: "ignore", cwd: program.cwd })
+    : spawn(CHROME, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--remote-debugging-port=" + port, "--user-data-dir=" + profil, "about:blank"], { stdio: "ignore" });
+  let tab = null;
+  for (let i = 0; i < 75 && !tab; i++) { try { tab = (await getJson(`http://127.0.0.1:${port}/json`)).find((t) => t.type === "page"); } catch (e) { /* belum siap */ } if (!tab) await tidur(200); }
+  if (!tab) { proses.kill(); throw new Error("tidak ada halaman di port " + port); }
   const ws = new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let id = 0;
@@ -28,7 +31,7 @@ export async function bukaChrome({ port = 9361, lebar = 1366, tinggi = 860, hp =
   };
   const kirim = (method, params) => new Promise((r) => { const n = ++id; tunggu.set(n, r); ws.send(JSON.stringify({ id: n, method, params: params || {} })); });
   await kirim("Runtime.enable"); await kirim("Page.enable");
-  await kirim("Emulation.setDeviceMetricsOverride", { width: lebar, height: tinggi, deviceScaleFactor: hp ? 2 : 1, mobile: hp });
+  if (!tanpaEmulasi) await kirim("Emulation.setDeviceMetricsOverride", { width: lebar, height: tinggi, deviceScaleFactor: hp ? 2 : 1, mobile: hp });
   if (hp) await kirim("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   const ev = async (expr) => {
     const r = await kirim("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise: true });
@@ -65,5 +68,5 @@ export async function bukaChrome({ port = 9361, lebar = 1366, tinggi = 860, hp =
     for (const n of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await kirim("Input.dispatchMouseEvent", { type, x: r[0], y: r[1], button: "left", clickCount: n });
     await tidur(150);
   };
-  return { kirim, ev, foto, buka, klik, klikDua, seret, tutup, galat, konsol, pada, ketik, tekan };
+  return { kirim, ev, foto, buka, klik, klikDua, seret, tutup, galat, konsol, pada, ketik, tekan, proses };
 }

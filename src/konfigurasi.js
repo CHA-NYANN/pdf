@@ -2,8 +2,11 @@
 export const VERSI = "3.0.0";
 export const INSTANSI = "Balai Besar POM di Semarang";
 
-// Tautan berkas pemasang. Berkasnya diletakkan di folder public/unduh/ (ikut terbit bersama situs).
+// Tautan berkas pemasang.
+// - Alamat di situs sendiri (mis. "/unduh/LUNPIA-Android.apk"): berkasnya diletakkan di public/unduh/ (maks. ±100 MB).
+// - Alamat luar (mis. GitHub Releases, untuk pemasang Windows yang ±115 MB): langsung dibuka.
+// - Kosong (""): tombolnya menjelaskan bahwa pemasang belum tersedia.
 export const UNDUHAN = {
-  windows: "/unduh/LUNPIA-Setup-Windows.exe",
+  windows: "",
   android: "/unduh/LUNPIA-Android.apk",
 };
