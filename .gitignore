@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dev-dist/
+public/pdfjs/
+.vercel/
+*.keystore
+*.jks
+rilis/
+tes/tmp-e2e/
+tes/foto/

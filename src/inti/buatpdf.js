@@ -1,0 +1,150 @@
+// Membuat berkas PDF hasil dari model Dokumen: urutan halaman, putaran, tanda tangan/gambar/teks, nomor halaman,
+// dan (bila diminta) password atau kunci izin. Berjalan sepenuhnya di perangkat pengguna.
+import { PDFDocument, StandardFonts, rgb, degrees } from "@cantoo/pdf-lib";
+import { kotakKeGambar, keRuangPdf, ukuranTampil, normalSudut } from "./geometri.js";
+
+export const MARGIN_NOMOR = 24; // poin dari tepi halaman
+// Jarak garis dasar teks dari atas kotaknya, dalam kelipatan ukuran huruf. Sama dengan tampilan layar (line-height 1.25,
+// huruf Helvetica/Arial), sehingga posisi teks di PDF sama dengan yang terlihat saat menyunting.
+export const DASAR_TEKS = 0.97;
+export const SPASI_BARIS = 1.25;
+
+async function muatSumber(s) {
+  const opsi = { updateMetadata: false };
+  if (s.sandi !== null && s.sandi !== undefined) return PDFDocument.load(s.bytes, Object.assign(opsi, { password: s.sandi }));
+  try {
+    return await PDFDocument.load(s.bytes, opsi);
+  } catch (e) {
+    // berkas yang hanya dikunci izinnya (tanpa sandi buka) tetap terenkripsi: dibuka dengan sandi kosong
+    if (/encrypt/i.test(String(e && e.message))) return PDFDocument.load(s.bytes, Object.assign(opsi, { password: "" }));
+    throw e;
+  }
+}
+
+function warnaRgb(hex) {
+  const m = String(hex || "#000000").replace("#", "").match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+  if (!m) return rgb(0, 0, 0);
+  return rgb(parseInt(m[1], 16) / 255, parseInt(m[2], 16) / 255, parseInt(m[3], 16) / 255);
+}
+
+// Huruf bawaan PDF (Helvetica) hanya mengenal huruf Latin dasar; huruf lain diganti "?" supaya penyimpanan tidak gagal.
+export function amankanTeks(font, teks) {
+  const dukung = new Set(font.getCharacterSet());
+  let ganti = 0;
+  const hasil = Array.from(String(teks)).map((c) => {
+    if (c === "\n" || dukung.has(c.codePointAt(0))) return c;
+    ganti++;
+    return "?";
+  }).join("");
+  return { teks: hasil, ganti };
+}
+
+// Letak teks nomor halaman dalam koordinat tampilan (pecahan): titik garis dasar kiri.
+export function letakNomor(posisi, lebarTeks, ukuran, tampil) {
+  const m = MARGIN_NOMOR;
+  const [hor, ver] = String(posisi || "kanan-bawah").split("-");
+  let x = hor === "kiri" ? m : hor === "tengah" ? (tampil.w - lebarTeks) / 2 : tampil.w - m - lebarTeks;
+  const yDasar = ver === "atas" ? m + ukuran : tampil.h - m;
+  return { u: x / tampil.w, v: yDasar / tampil.h };
+}
+
+export async function buatPdf(dok, opsi) {
+  opsi = opsi || {};
+  const urutan = opsi.pilih || dok.halaman.map((_, i) => i);
+  const keluar = await PDFDocument.create();
+  keluar.setProducer("LUNPIA - Layanan Unit PDF Integrasi Akurat");
+  keluar.setCreator("LUNPIA");
+  if (opsi.judul) keluar.setTitle(opsi.judul);
+
+  // 1. Salin halaman per sumber dalam satu panggilan supaya sumber daya bersama (huruf, gambar) tidak tergandakan
+  const dokSumber = new Map();
+  const perlu = new Map(); // idSumber -> indeks unik
+  for (const i of urutan) {
+    const h = dok.halaman[i];
+    if (!h) throw new Error("Halaman " + (i + 1) + " tidak ada.");
+    if (!perlu.has(h.sumber)) perlu.set(h.sumber, []);
+    if (!perlu.get(h.sumber).includes(h.indeks)) perlu.get(h.sumber).push(h.indeks);
+  }
+  const salinan = new Map(); // "src:indeks" -> PDFPage
+  for (const [idSumber, indeks] of perlu) {
+    const s = dok.sumber.get(idSumber);
+    if (!s) throw new Error("Berkas sumber tidak ditemukan.");
+    const d = await muatSumber(s);
+    dokSumber.set(idSumber, d);
+    const hasil = await keluar.copyPages(d, indeks);
+    indeks.forEach((ix, k) => salinan.set(idSumber + ":" + ix, hasil[k]));
+  }
+  const terpakai = new Set();
+
+  const font = await keluar.embedFont(StandardFonts.Helvetica);
+  const gambarTertanam = new Map();
+  let hurufDiganti = 0;
+
+  for (const i of urutan) {
+    const h = dok.halaman[i];
+    const kunci = h.sumber + ":" + h.indeks;
+    let hal = salinan.get(kunci);
+    if (terpakai.has(kunci)) [hal] = await keluar.copyPages(dokSumber.get(h.sumber), [h.indeks]); // halaman yang sama dipakai dua kali
+    terpakai.add(kunci);
+    keluar.addPage(hal);
+
+    const sudut = normalSudut((hal.getRotation().angle || 0) + (h.putar || 0));
+    hal.setRotation(degrees(sudut));
+    const box = hal.getCropBox();
+    const tampil = ukuranTampil(box, sudut);
+
+    for (const t of h.tempelan || []) {
+      if (t.jenis === "gambar") {
+        let img = gambarTertanam.get(t.gambar);
+        if (!img) {
+          const g = dok.gambar.get(t.gambar);
+          if (!g) continue;
+          img = await keluar.embedPng(g.png);
+          gambarTertanam.set(t.gambar, img);
+        }
+        const k = kotakKeGambar(box, sudut, t);
+        hal.drawImage(img, { x: k.x, y: k.y, width: k.width, height: k.height, rotate: degrees(k.rotate) });
+      } else if (t.jenis === "teks") {
+        const ukuran = t.ukuran || 12;
+        const aman = amankanTeks(font, t.teks || "");
+        hurufDiganti += aman.ganti;
+        aman.teks.split("\n").forEach((baris, k) => {
+          const vDasar = t.v + ((k * SPASI_BARIS + DASAR_TEKS) * ukuran) / tampil.h;
+          const p = keRuangPdf(box, sudut, t.u, vDasar);
+          hal.drawText(baris, { x: p.x, y: p.y, size: ukuran, font, color: warnaRgb(t.warna), rotate: degrees(sudut) });
+        });
+      }
+    }
+
+    const teksNomor = dok.teksNomor(i);
+    if (teksNomor) {
+      const aman = amankanTeks(font, teksNomor);
+      const ukuran = dok.nomor.ukuran || 9;
+      const letak = letakNomor(dok.nomor.posisi, font.widthOfTextAtSize(aman.teks, ukuran), ukuran, tampil);
+      const p = keRuangPdf(box, sudut, letak.u, letak.v);
+      hal.drawText(aman.teks, { x: p.x, y: p.y, size: ukuran, font, color: rgb(0, 0, 0), rotate: degrees(sudut) });
+    }
+  }
+
+  if (opsi.enkripsi) keluar.encrypt(opsi.enkripsi);
+  const bytes = await keluar.save();
+  return { bytes, hurufDiganti };
+}
+
+// Gambar (PNG/JPEG) -> PDF satu halaman per gambar. Halaman A4 tegak/mendatar mengikuti bentuk gambar, gambar
+// diletakkan di tengah dengan tepi 20 poin tanpa merusak perbandingan (LUNPIA lama meregangkannya sepenuh halaman).
+export async function pdfDariGambar(daftar) {
+  const d = await PDFDocument.create();
+  d.setProducer("LUNPIA - Layanan Unit PDF Integrasi Akurat");
+  for (const g of daftar) {
+    const img = g.jenis === "jpg" ? await d.embedJpg(g.bytes) : await d.embedPng(g.bytes);
+    const mendatar = img.width > img.height;
+    const [W, H] = mendatar ? [842, 595] : [595, 842];
+    const tepi = 20;
+    const skala = Math.min((W - 2 * tepi) / img.width, (H - 2 * tepi) / img.height);
+    const w = img.width * skala, h = img.height * skala;
+    const hal = d.addPage([W, H]);
+    hal.drawImage(img, { x: (W - w) / 2, y: (H - h) / 2, width: w, height: h });
+  }
+  return d.save();
+}

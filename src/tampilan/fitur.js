@@ -1,0 +1,422 @@
+// Dialog untuk setiap fitur: putar, pisah, gabung, nomor halaman, tanda tangan (manual dan otomatis), teks, gambar,
+// password, kunci, dan simpan.
+import { ikon } from "../ui/ikon.js";
+import { bukaDialog, esc, toast, muat, selesaiMuat, jeda, pesan } from "../ui/dialog.js";
+import { bacaRentang, bacaKelompok, ringkasRentang } from "../inti/rentang.js";
+import { buatPdf, pdfDariGambar } from "../inti/buatpdf.js";
+import { NOMOR_BAWAAN } from "../inti/dokumen.js";
+import { ukuranTampil } from "../inti/geometri.js";
+import { pilihBerkas, simpanBerkas, simpanBanyak, namaDasar, ukuranTeks } from "../layanan/berkas.js";
+import { muatGambar, jenisGambar, olahTandaTangan } from "../layanan/gambar.js";
+
+const CM = 72 / 2.54; // poin per sentimeter
+
+function acakSandi() {
+  const a = new Uint8Array(24);
+  crypto.getRandomValues(a);
+  return Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function el(html) { const d = document.createElement("div"); d.innerHTML = html; return d; }
+
+export class Fitur {
+  constructor(app) {
+    this.app = app;
+    this.ttdSesi = []; // tanda tangan yang sudah diunggah selama aplikasi dibuka: { png, url, lebar, tinggi, nama }
+  }
+  get dok() { return this.app.dok; }
+  get editor() { return this.app.editor; }
+  aktif() { return this.editor.halamanAktif; }
+
+  // ---------- Putar ----------
+  async putar() {
+    const dok = this.dok;
+    const isi = el(`<div class="isian"><label for="f-putar-hal" data-info="putar-halaman">Halaman</label>
+        <input id="f-putar-hal" type="text" inputmode="numeric" placeholder="Kosong = semua halaman (1-${dok.jumlah})" autocomplete="off">
+        <div class="bantu">Halaman yang sedang dipilih: ${this.aktif() + 1}. <button type="button" class="tautan" data-isi-aktif>Pakai halaman ini</button></div></div>
+      <fieldset class="pilihan-arah"><legend data-info="putar-arah">Arah putar</legend>
+        <label class="pilih-kartu"><input type="radio" name="arah" value="90" checked>${ikon("putar")}<span>90° ke kanan</span></label>
+        <label class="pilih-kartu"><input type="radio" name="arah" value="-90">${ikon("putarKiri")}<span>90° ke kiri</span></label>
+        <label class="pilih-kartu"><input type="radio" name="arah" value="180">${ikon("putar")}<span>180° (balik)</span></label></fieldset>
+      <p class="galat" hidden></p>`);
+    isi.querySelector("[data-isi-aktif]").onclick = () => { isi.querySelector("#f-putar-hal").value = String(this.aktif() + 1); };
+    let halaman = [];
+    const r = await bukaDialog({ judul: "Putar Halaman", info: "alat-putar", isi, tombol: [{ teks: "Batal", nilai: false }, { teks: "Putar", jenis: "utama", nilai: true, sebelum: () => {
+      const b = bacaRentang(isi.querySelector("#f-putar-hal").value, dok.jumlah);
+      const g = isi.querySelector(".galat");
+      if (b.galat) { g.textContent = b.galat; g.hidden = false; return false; }
+      halaman = b.halaman;
+    } }] });
+    if (!r || !r.nilai) return;
+    const derajat = parseInt(isi.querySelector("input[name=arah]:checked").value, 10);
+    dok.putarHalaman(halaman.map((n) => n - 1), derajat);
+    toast(`${halaman.length} halaman diputar.`, { aksi: { teks: "Urungkan", fn: () => dok.urungkan() } });
+  }
+
+  // ---------- Pisah ----------
+  async pisah() {
+    const dok = this.dok;
+    const n = dok.jumlah;
+    const isi = el(`<fieldset><legend data-info="pisah-mode">Cara memisah</legend>
+        <label class="pilih-baris"><input type="radio" name="mode" value="pilih" checked> <span data-info="pisah-pilih">Ambil halaman tertentu menjadi satu berkas</span></label>
+        <input id="f-pisah-pilih" type="text" placeholder="Contoh: 1, 3-5" autocomplete="off">
+        <label class="pilih-baris"><input type="radio" name="mode" value="tiap"> <span data-info="pisah-tiap">Pisah tiap sekian halaman</span></label>
+        <div class="sebaris"><input id="f-pisah-tiap" type="number" min="1" max="${n}" value="1"> <span>halaman per berkas</span></div>
+        <label class="pilih-baris"><input type="radio" name="mode" value="kelompok"> <span data-info="pisah-kelompok">Kelompok sendiri (titik koma = berkas baru)</span></label>
+        <input id="f-pisah-kelompok" type="text" placeholder="Contoh: 1-3; 4-6; 7" autocomplete="off"></fieldset>
+      <div class="isian"><label for="f-pisah-nama" data-info="pisah-nama">Awalan nama berkas</label><input id="f-pisah-nama" type="text" value="${esc(namaDasar(dok.nama))}_bagian"></div>
+      <p class="pratinjau" aria-live="polite"></p><p class="galat" hidden></p>`);
+    const hitung = () => {
+      const mode = isi.querySelector("input[name=mode]:checked").value;
+      if (mode === "pilih") { const b = bacaRentang(isi.querySelector("#f-pisah-pilih").value, n); return b.galat ? { galat: b.galat } : { kelompok: [b.halaman] }; }
+      if (mode === "tiap") {
+        const k = parseInt(isi.querySelector("#f-pisah-tiap").value, 10);
+        if (!(k >= 1)) return { galat: "Isi jumlah halaman per berkas (minimal 1)." };
+        const kel = []; for (let i = 1; i <= n; i += k) kel.push(Array.from({ length: Math.min(k, n - i + 1) }, (_, j) => i + j));
+        return { kelompok: kel };
+      }
+      const b = bacaKelompok(isi.querySelector("#f-pisah-kelompok").value, n);
+      return b.galat ? { galat: b.galat } : { kelompok: b.kelompok };
+    };
+    const pratinjau = () => {
+      const h = hitung();
+      isi.querySelector(".pratinjau").textContent = h.galat ? "" : `Hasil: ${h.kelompok.length} berkas — ` + h.kelompok.slice(0, 6).map((k, i) => `#${i + 1}: hal. ${ringkasRentang(k)}`).join("; ") + (h.kelompok.length > 6 ? "; …" : "");
+    };
+    isi.addEventListener("input", (e) => {
+      const peta = { "f-pisah-pilih": "pilih", "f-pisah-tiap": "tiap", "f-pisah-kelompok": "kelompok" };
+      if (peta[e.target.id]) isi.querySelector(`input[name=mode][value=${peta[e.target.id]}]`).checked = true;
+      isi.querySelector(".galat").hidden = true;
+      pratinjau();
+    });
+    isi.addEventListener("change", pratinjau);
+    let kelompok = null;
+    const r = await bukaDialog({ judul: "Pisah PDF", info: "alat-pisah", isi, tombol: [{ teks: "Batal", nilai: false }, { teks: "Proses", jenis: "utama", nilai: true, sebelum: () => {
+      const h = hitung();
+      if (h.galat) { const g = isi.querySelector(".galat"); g.textContent = h.galat; g.hidden = false; return false; }
+      kelompok = h.kelompok;
+    } }] });
+    if (!r || !r.nilai) return;
+    const awalan = isi.querySelector("#f-pisah-nama").value.trim() || "bagian";
+    const hasil = [];
+    try {
+      for (let i = 0; i < kelompok.length; i++) {
+        muat(`Membuat berkas ${i + 1} dari ${kelompok.length}…`, (i / kelompok.length) * 100);
+        await jeda();
+        const { bytes } = await buatPdf(dok, { pilih: kelompok[i].map((x) => x - 1) });
+        hasil.push({ nama: kelompok.length === 1 ? awalan + ".pdf" : `${awalan}_${i + 1}.pdf`, bytes });
+      }
+      selesaiMuat();
+      const s = hasil.length === 1 ? await simpanBerkas(hasil[0].bytes, hasil[0].nama) : await simpanBanyak(hasil, awalan);
+      if (!s) return;
+      if (hasil.length === 1) toast(`Tersimpan: ${s.nama}` + (s.cara === "unduh" ? " (folder Unduhan)" : ""), { jenis: "sukses" });
+      else if (s.cara === "folder") toast(`${s.jumlah} berkas tersimpan di folder ${s.folder}.`, { jenis: "sukses" });
+      else toast(`${s.jumlah} berkas dikemas dalam ${s.nama} (folder Unduhan).`, { jenis: "sukses" });
+    } catch (e) { selesaiMuat(); this.app.galat("Gagal memisah PDF", e); }
+  }
+
+  // ---------- Gabung ----------
+  // baru = true: dari Beranda, hasilnya dokumen baru. berkasAwal = berkas yang sudah dipilih.
+  async gabung({ baru = false, berkasAwal = null } = {}) {
+    let daftar = berkasAwal || await pilihBerkas({ jenis: "pdf", banyak: true });
+    if (!daftar.length) return;
+    const isi = el(`<p class="bantu">Berkas digabung dari atas ke bawah.</p><ol class="daftar-gabung" data-info="gabung-daftar" data-info-letak="sebaris"></ol>
+      <button type="button" class="tombol kecil" data-tambah>${ikon("gabung")}<span>Tambah berkas lain</span></button>
+      ${baru ? "" : `<fieldset><legend data-info="gabung-posisi">Letakkan halaman baru</legend>
+        <label class="pilih-baris"><input type="radio" name="posisi" value="akhir" checked> Di akhir dokumen</label>
+        <label class="pilih-baris"><input type="radio" name="posisi" value="setelah"> Setelah halaman ${this.aktif() + 1} (halaman yang dipilih)</label>
+        <label class="pilih-baris"><input type="radio" name="posisi" value="awal"> Di awal dokumen</label></fieldset>`}`);
+    const ol = isi.querySelector(".daftar-gabung");
+    const gambarDaftar = () => {
+      ol.innerHTML = daftar.map((b, i) => `<li><span class="nama-berkas">${ikon("berkas")} ${esc(b.nama)} <small>${ukuranTeks(b.ukuran)}</small></span>
+        <span class="aksi-kecil"><button type="button" class="ikon-tombol kecil" data-gerak="${i}:-1" aria-label="Naikkan" ${i === 0 ? "disabled" : ""}>${ikon("atas")}</button>
+        <button type="button" class="ikon-tombol kecil" data-gerak="${i}:1" aria-label="Turunkan" ${i === daftar.length - 1 ? "disabled" : ""}>${ikon("bawah")}</button>
+        <button type="button" class="ikon-tombol kecil bahaya" data-buang="${i}" aria-label="Keluarkan dari daftar">${ikon("tutup")}</button></span></li>`).join("");
+    };
+    gambarDaftar();
+    isi.addEventListener("click", async (e) => {
+      const g = e.target.closest("[data-gerak]"), b = e.target.closest("[data-buang]"), t = e.target.closest("[data-tambah]");
+      if (g) { const [i, d] = g.dataset.gerak.split(":").map(Number); [daftar[i], daftar[i + d]] = [daftar[i + d], daftar[i]]; gambarDaftar(); }
+      if (b) { daftar.splice(Number(b.dataset.buang), 1); gambarDaftar(); }
+      if (t) { const lagi = await pilihBerkas({ jenis: "pdf", banyak: true }); daftar = daftar.concat(lagi); gambarDaftar(); }
+    });
+    const r = await bukaDialog({ judul: baru ? "Gabung PDF" : "Gabung dengan PDF lain", info: baru ? "aksi-gabung" : "alat-gabung", isi, tombol: [{ teks: "Batal", nilai: false }, { teks: "Gabungkan", jenis: "utama", nilai: true, sebelum: () => {
+      if (daftar.length === 0 || (baru && daftar.length < 1)) { toast("Pilih minimal satu berkas.", { jenis: "peringatan" }); return false; }
+    } }] });
+    if (!r || !r.nilai) return;
+    const posisi = baru ? "akhir" : isi.querySelector("input[name=posisi]:checked").value;
+    if (baru) { await this.app.bukaBanyak(daftar, daftar.length > 1 ? "Gabungan.pdf" : daftar[0].nama); return; }
+    const sisip = posisi === "awal" ? 0 : posisi === "setelah" ? this.aktif() + 1 : this.dok.jumlah;
+    const jumlahAwal = this.dok.jumlah;
+    const ok = await this.app.imporKeDokumen(daftar, sisip);
+    if (ok) toast(`${this.dok.jumlah - jumlahAwal} halaman ditambahkan.`, { jenis: "sukses", aksi: { teks: "Urungkan", fn: () => this.dok.urungkan() } });
+  }
+
+  // ---------- Nomor halaman ----------
+  async nomor() {
+    const dok = this.dok;
+    const n = Object.assign({}, NOMOR_BAWAAN, dok.nomor || {});
+    const pilihanFormat = ["Halaman {n} dari {total} halaman", "Lembar {n} dari {total} lembar", "{n} / {total}", "Halaman {n}", "{n}"];
+    const posisi = [["kanan-bawah", "Kanan bawah"], ["tengah-bawah", "Tengah bawah"], ["kiri-bawah", "Kiri bawah"], ["kanan-atas", "Kanan atas"], ["tengah-atas", "Tengah atas"], ["kiri-atas", "Kiri atas"]];
+    const isi = el(`<div class="isian"><label for="f-no-format" data-info="nomor-format">Bentuk tulisan</label>
+        <input id="f-no-format" type="text" list="f-no-daftar" value="${esc(n.format)}">
+        <datalist id="f-no-daftar">${pilihanFormat.map((f) => `<option value="${esc(f)}">`).join("")}</datalist>
+        <div class="chip-baris">${pilihanFormat.map((f) => `<button type="button" class="chip" data-format="${esc(f)}">${esc(f.replace("{n}", "1").replace("{total}", String(dok.jumlah)))}</button>`).join("")}</div></div>
+      <div class="kisi-2"><div class="isian"><label for="f-no-posisi" data-info="nomor-posisi">Letak</label>
+        <select id="f-no-posisi">${posisi.map(([v, t]) => `<option value="${v}" ${v === n.posisi ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div class="isian"><label for="f-no-ukuran" data-info="nomor-ukuran">Ukuran huruf</label><input id="f-no-ukuran" type="number" min="5" max="36" value="${n.ukuran}"></div>
+      <div class="isian"><label for="f-no-mulai" data-info="nomor-mulai">Mulai dari halaman</label><input id="f-no-mulai" type="number" min="1" max="${dok.jumlah}" value="${n.mulai}"></div></div>
+      <p class="pratinjau">Contoh di halaman 1: <strong class="contoh-nomor"></strong></p>`);
+    const contoh = () => { isi.querySelector(".contoh-nomor").textContent = isi.querySelector("#f-no-format").value.replace(/\{n\}/g, "1").replace(/\{total\}/g, String(dok.jumlah)); };
+    isi.addEventListener("input", contoh);
+    isi.addEventListener("click", (e) => { const c = e.target.closest("[data-format]"); if (c) { isi.querySelector("#f-no-format").value = c.dataset.format; contoh(); } });
+    contoh();
+    const tombol = [{ teks: "Batal", nilai: "batal" }];
+    if (dok.nomor) tombol.push({ teks: "Hapus nomor", jenis: "bahaya", nilai: "hapus" });
+    tombol.push({ teks: dok.nomor ? "Perbarui" : "Tambahkan nomor", jenis: "utama", nilai: "pasang", sebelum: () => {
+      if (!isi.querySelector("#f-no-format").value.includes("{n}")) { toast("Bentuk tulisan harus memuat {n} (tempat nomor halaman).", { jenis: "peringatan" }); return false; }
+    } });
+    const r = await bukaDialog({ judul: "Nomor Halaman", info: "alat-nomor", isi, tombol });
+    if (!r || r.nilai === "batal") return;
+    if (r.nilai === "hapus") { dok.aturNomor(null); toast("Nomor halaman dihapus."); return; }
+    dok.aturNomor({
+      format: isi.querySelector("#f-no-format").value,
+      posisi: isi.querySelector("#f-no-posisi").value,
+      ukuran: Math.max(5, Math.min(36, parseFloat(isi.querySelector("#f-no-ukuran").value) || 9)),
+      mulai: Math.max(1, parseInt(isi.querySelector("#f-no-mulai").value, 10) || 1),
+    });
+    toast("Nomor halaman ditambahkan. Lihat hasilnya di setiap halaman, lalu Simpan.", { jenis: "sukses", aksi: { teks: "Urungkan", fn: () => dok.urungkan() } });
+  }
+
+  // ---------- Tanda tangan: memilih dan menyiapkan gambar ----------
+  async pilihTandaTangan(judul, infoKunci, tambahan) {
+    const isi = el(`${this.ttdSesi.length ? `<div class="isian"><span class="label" data-info="ttd-terpakai">Tanda tangan yang tadi dipakai</span>
+          <div class="ttd-sesi">${this.ttdSesi.map((t, i) => `<button type="button" class="ttd-pilih" data-sesi="${i}" aria-label="Pakai tanda tangan ${i + 1}"><img src="${t.url}" alt=""></button>`).join("")}</div></div>` : ""}
+      <div class="isian"><span class="label" data-info="ttd-berkas">Gambar tanda tangan</span>
+        <button type="button" class="tombol" data-unggah>${ikon("unduh", "putar-180")}<span>Pilih gambar (JPG/PNG)</span></button> <span class="nama-unggah bantu"></span></div>
+      <label class="pilih-baris"><input type="checkbox" id="f-ttd-latar" checked> <span data-info="ttd-latar">Hapus latar putih</span></label>
+      <div class="isian"><label for="f-ttd-teliti" data-info="ttd-ketelitian">Ketelitian hapus latar</label><input id="f-ttd-teliti" type="range" min="0" max="100" value="50"></div>
+      <div class="pratinjau-ttd papan-catur"><span class="bantu">Belum ada gambar.</span></div>
+      ${tambahan || ""}<p class="galat" hidden></p>`);
+    let sumber = null; // { img, nama }
+    let hasil = null;  // { png, url, lebar, tinggi }
+    const kotak = isi.querySelector(".pratinjau-ttd");
+    const olah = async () => {
+      if (!sumber) return;
+      hasil = await olahTandaTangan(sumber.img, { hapusLatar: isi.querySelector("#f-ttd-latar").checked, ketelitian: parseInt(isi.querySelector("#f-ttd-teliti").value, 10) });
+      kotak.innerHTML = `<img src="${hasil.url}" alt="Pratinjau tanda tangan">`;
+    };
+    let tunda = null;
+    isi.addEventListener("input", (e) => { if (e.target.id === "f-ttd-teliti" || e.target.id === "f-ttd-latar") { clearTimeout(tunda); tunda = setTimeout(olah, 120); } });
+    isi.addEventListener("click", async (e) => {
+      const s = e.target.closest("[data-sesi]");
+      if (s) { sumber = null; hasil = this.ttdSesi[Number(s.dataset.sesi)]; isi.querySelectorAll(".ttd-pilih").forEach((x) => x.classList.toggle("dipilih", x === s)); kotak.innerHTML = `<img src="${hasil.url}" alt="">`; return; }
+      if (e.target.closest("[data-unggah]")) {
+        const [b] = await pilihBerkas({ jenis: "gambar" });
+        if (!b) return;
+        if (!jenisGambar(b.bytes)) { const g = isi.querySelector(".galat"); g.textContent = "Berkas bukan gambar JPG atau PNG."; g.hidden = false; return; }
+        try {
+          const { img } = await muatGambar(b.bytes, b.tipe);
+          sumber = { img, nama: b.nama };
+          isi.querySelector(".nama-unggah").textContent = b.nama;
+          isi.querySelectorAll(".ttd-pilih").forEach((x) => x.classList.remove("dipilih"));
+          isi.querySelector(".galat").hidden = true;
+          await olah();
+        } catch (err) { const g = isi.querySelector(".galat"); g.textContent = err.message; g.hidden = false; }
+      }
+    });
+    const r = await bukaDialog({ judul, info: infoKunci, isi, lebar: "560px", tombol: [{ teks: "Batal", nilai: false }, { teks: "Tempel", jenis: "utama", nilai: true, sebelum: () => {
+      if (!hasil) { const g = isi.querySelector(".galat"); g.textContent = "Pilih gambar tanda tangan dulu."; g.hidden = false; return false; }
+    } }] });
+    if (!r || !r.nilai) return null;
+    if (!this.ttdSesi.some((t) => t.url === hasil.url)) this.ttdSesi.unshift(Object.assign({ nama: sumber ? sumber.nama : "" }, hasil));
+    this.ttdSesi = this.ttdSesi.slice(0, 6);
+    const id = this.dok.daftarGambar(hasil.png, hasil.url, hasil.lebar, hasil.tinggi);
+    return { id, rasio: hasil.tinggi / hasil.lebar, el: isi };
+  }
+
+  // ukuran tanda tangan dalam pecahan halaman tampilan, lebar tetap dalam cm (sama di semua halaman)
+  kotakTtd(h, lebarCm, rasio, cu, cv) {
+    const t = ukuranTampil(h.box, this.dok.sudut(h));
+    const w = Math.min(0.9, (lebarCm * CM) / t.w);
+    const hh = Math.min(0.9, (lebarCm * CM * rasio) / t.h);
+    return { u: Math.max(0, Math.min(1 - w, cu - w / 2)), v: Math.max(0, Math.min(1 - hh, cv - hh / 2)), w, h: hh };
+  }
+
+  async ttd() {
+    const p = await this.pilihTandaTangan("Tanda Tangan", "alat-ttd");
+    if (!p) return;
+    const i = this.aktif();
+    const h = this.dok.halaman[i];
+    const k = this.kotakTtd(h, 4, p.rasio, 0.72, 0.82);
+    const t = this.dok.tambahTempelan(i, Object.assign({ jenis: "gambar", gambar: p.id }, k));
+    this.editor.pilihTempelan(t.id);
+    toast(`Tanda tangan ditempel di halaman ${i + 1}. Geser untuk memindah, tarik pojok kanan bawah untuk mengubah ukuran.`, { lama: 7000 });
+  }
+
+  async ttdOtomatis() {
+    const dok = this.dok;
+    const i = this.aktif();
+    const acuan = this.acuanPosisi(i);
+    const posisi = [["kanan-bawah", "Kanan bawah"], ["tengah-bawah", "Tengah bawah"], ["kiri-bawah", "Kiri bawah"], ["kanan-tengah", "Kanan tengah"], ["kanan-atas", "Kanan atas"], ["kiri-atas", "Kiri atas"]];
+    const tambahan = `<div class="kisi-2"><div class="isian"><label for="f-oto-hal" data-info="otomatis-halaman">Halaman tujuan</label>
+        <input id="f-oto-hal" type="text" placeholder="Kosong = semua (1-${dok.jumlah})" autocomplete="off"></div>
+      <div class="isian"><label for="f-oto-lebar" data-info="otomatis-ukuran">Lebar tanda tangan (cm)</label><input id="f-oto-lebar" type="number" min="1" max="15" step="0.5" value="${acuan ? acuan.lebarCm.toFixed(1) : "4"}"></div></div>
+      <div class="isian"><label for="f-oto-posisi" data-info="otomatis-posisi">Posisi</label>
+        <select id="f-oto-posisi">${acuan ? `<option value="ikut" selected>Samakan dengan tanda tangan di halaman ${i + 1}</option>` : ""}${posisi.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div>`;
+    const p = await this.pilihTandaTangan("Tanda Tangan Otomatis", "alat-ttdotomatis", tambahan);
+    if (!p) return;
+    const f = p.el;
+    const b = bacaRentang(f.querySelector("#f-oto-hal").value, dok.jumlah);
+    if (b.galat) { await pesan("Halaman tujuan tidak valid", `<p>${esc(b.galat)}</p>`); return; }
+    const lebarCm = Math.max(1, Math.min(15, parseFloat(f.querySelector("#f-oto-lebar").value) || 4));
+    const pos = f.querySelector("#f-oto-posisi").value;
+    const tepi = 0.06;
+    const pusat = { "kanan-bawah": [0.78, 0.86], "tengah-bawah": [0.5, 0.86], "kiri-bawah": [0.22, 0.86], "kanan-tengah": [0.8, 0.5], "kanan-atas": [0.8, 0.1], "kiri-atas": [0.2, 0.1] };
+    dok.catat();
+    for (const n of b.halaman) {
+      const h = dok.halaman[n - 1];
+      let cu, cv;
+      if (pos === "ikut" && acuan) { cu = acuan.cu; cv = acuan.cv; } else { [cu, cv] = pusat[pos]; }
+      const k = this.kotakTtd(h, lebarCm, p.rasio, Math.max(tepi, Math.min(1 - tepi, cu)), Math.max(tepi, Math.min(1 - tepi, cv)));
+      dok.tambahTempelan(n - 1, Object.assign({ jenis: "gambar", gambar: p.id }, k), true);
+    }
+    toast(`Tanda tangan ditempel di ${b.halaman.length} halaman (${ringkasRentang(b.halaman)}).`, { jenis: "sukses", aksi: { teks: "Urungkan", fn: () => dok.urungkan() } });
+  }
+
+  // posisi acuan dari tanda tangan yang dipilih (atau yang terakhir) di halaman aktif
+  acuanPosisi(i) {
+    const h = this.dok.halaman[i];
+    if (!h) return null;
+    const pilih = h.tempelan.find((t) => t.id === this.editor.terpilih && t.jenis === "gambar") || [...h.tempelan].reverse().find((t) => t.jenis === "gambar");
+    if (!pilih) return null;
+    const tampil = ukuranTampil(h.box, this.dok.sudut(h));
+    return { cu: pilih.u + pilih.w / 2, cv: pilih.v + pilih.h / 2, lebarCm: (pilih.w * tampil.w) / CM };
+  }
+
+  async salinTempelan(id) {
+    const c = this.dok.cariTempelan(id);
+    if (!c) return;
+    const isi = el(`<div class="isian"><label for="f-salin-hal" data-info="otomatis-halaman">Salin ke halaman</label>
+      <input id="f-salin-hal" type="text" placeholder="Kosong = semua halaman lain" autocomplete="off"></div><p class="galat" hidden></p>`);
+    let tujuan = [];
+    const r = await bukaDialog({ judul: "Salin ke halaman lain", info: "tempelan-salin", isi, tombol: [{ teks: "Batal", nilai: false }, { teks: "Salin", jenis: "utama", nilai: true, sebelum: () => {
+      const b = bacaRentang(isi.querySelector("#f-salin-hal").value, this.dok.jumlah);
+      if (b.galat) { const g = isi.querySelector(".galat"); g.textContent = b.galat; g.hidden = false; return false; }
+      tujuan = b.halaman.filter((n) => n - 1 !== c.halaman);
+    } }] });
+    if (!r || !r.nilai || !tujuan.length) return;
+    const asal = this.dok.halaman[c.halaman];
+    const tAsal = ukuranTampil(asal.box, this.dok.sudut(asal));
+    const lebarPt = c.tempelan.w * tAsal.w, tinggiPt = c.tempelan.h * tAsal.h;
+    const cu = c.tempelan.u + c.tempelan.w / 2, cv = c.tempelan.v + c.tempelan.h / 2;
+    this.dok.catat();
+    for (const n of tujuan) {
+      const h = this.dok.halaman[n - 1];
+      const t = ukuranTampil(h.box, this.dok.sudut(h));
+      const w = Math.min(0.9, lebarPt / t.w), hh = Math.min(0.9, tinggiPt / t.h);
+      const salinan = Object.assign({}, c.tempelan, { u: Math.max(0, Math.min(1 - w, cu - w / 2)), v: Math.max(0, Math.min(1 - hh, cv - hh / 2)), w, h: hh });
+      delete salinan.id;
+      this.dok.tambahTempelan(n - 1, salinan, true);
+    }
+    toast(`Disalin ke ${tujuan.length} halaman.`, { jenis: "sukses", aksi: { teks: "Urungkan", fn: () => this.dok.urungkan() } });
+  }
+
+  // ---------- Teks ----------
+  teks() {
+    const i = this.aktif();
+    const t = this.dok.tambahTempelan(i, { jenis: "teks", teks: "Ketik teks di sini", u: 0.3, v: 0.45, w: 0.4, h: 0.03, ukuran: 12, warna: "#000000" });
+    this.editor.pilihTempelan(t.id);
+    setTimeout(() => this.editor.ubahTeks(t.id), 50);
+  }
+
+  // ---------- Gambar ----------
+  async gambar() {
+    const [b] = await pilihBerkas({ jenis: "gambar" });
+    if (!b) return;
+    const jenis = jenisGambar(b.bytes);
+    if (!jenis) { await pesan("Bukan gambar", "<p>Pilih berkas JPG atau PNG.</p>"); return; }
+    const i = this.aktif();
+    const isi = el(`<p class="bantu">${esc(b.nama)}</p><fieldset><legend data-info="gambar-mode">Cara menambahkan</legend>
+      <label class="pilih-baris"><input type="radio" name="mode" value="tempel" checked> Tempel di halaman ${i + 1} (bisa digeser dan diubah ukurannya)</label>
+      <label class="pilih-baris"><input type="radio" name="mode" value="setelah"> Jadikan halaman baru setelah halaman ${i + 1}</label>
+      <label class="pilih-baris"><input type="radio" name="mode" value="akhir"> Jadikan halaman baru di akhir dokumen</label></fieldset>`);
+    const r = await bukaDialog({ judul: "Tambah Gambar", info: "alat-gambar", isi, tombol: [{ teks: "Batal", nilai: false }, { teks: "Tambahkan", jenis: "utama", nilai: true }] });
+    if (!r || !r.nilai) return;
+    const mode = isi.querySelector("input[name=mode]:checked").value;
+    try {
+      if (mode === "tempel") {
+        const { img } = await muatGambar(b.bytes, b.tipe);
+        const g = await olahTandaTangan(img, { hapusLatar: false, pangkas: false });
+        const id = this.dok.daftarGambar(g.png, g.url, g.lebar, g.tinggi);
+        const h = this.dok.halaman[i];
+        const k = this.kotakTtd(h, 8, g.tinggi / g.lebar, 0.5, 0.4);
+        const t = this.dok.tambahTempelan(i, Object.assign({ jenis: "gambar", gambar: id }, k));
+        this.editor.pilihTempelan(t.id);
+      } else {
+        const pdf = await pdfDariGambar([{ jenis, bytes: b.bytes }]);
+        await this.app.imporKeDokumen([{ nama: b.nama, bytes: pdf, ukuran: pdf.length }], mode === "akhir" ? this.dok.jumlah : i + 1);
+        toast("Gambar ditambahkan sebagai halaman baru.", { jenis: "sukses", aksi: { teks: "Urungkan", fn: () => this.dok.urungkan() } });
+      }
+    } catch (e) { this.app.galat("Gambar tidak bisa ditambahkan", e); }
+  }
+
+  // ---------- Password dan Kunci ----------
+  async sandi() {
+    const isi = el(`<p class="peringatan-kotak">${ikon("peringatan")}<span>Kata sandi <strong>tidak bisa dipulihkan</strong>. Bila lupa, berkas tidak bisa dibuka siapa pun.</span></p>
+      <div class="isian"><label for="f-pw-1" data-info="sandi-isi">Kata sandi</label><div class="sebaris"><input id="f-pw-1" type="password" autocomplete="new-password">
+        <button type="button" class="ikon-tombol" data-lihat aria-label="Tampilkan kata sandi">${ikon("mata")}</button></div></div>
+      <div class="isian"><label for="f-pw-2" data-info="sandi-ulang">Ulangi kata sandi</label><input id="f-pw-2" type="password" autocomplete="new-password"></div>
+      <p class="galat" hidden></p>`);
+    isi.querySelector("[data-lihat]").onclick = () => { isi.querySelectorAll("input").forEach((x) => { x.type = x.type === "password" ? "text" : "password"; }); };
+    let sandi = "";
+    const r = await bukaDialog({ judul: "Simpan dengan Password", info: "alat-sandi", isi, tombol: [{ teks: "Batal", nilai: false }, { teks: "Lanjut simpan", jenis: "utama", nilai: true, sebelum: () => {
+      const a = isi.querySelector("#f-pw-1").value, b = isi.querySelector("#f-pw-2").value, g = isi.querySelector(".galat");
+      if (a.length < 4) { g.textContent = "Kata sandi minimal 4 karakter."; g.hidden = false; return false; }
+      if (a !== b) { g.textContent = "Kedua kata sandi tidak sama."; g.hidden = false; return false; }
+      sandi = a;
+    } }] });
+    if (!r || !r.nilai) return;
+    await this.simpan({ enkripsi: { userPassword: sandi, ownerPassword: acakSandi() }, akhiran: "_password", pesanSukses: "Berkas berpassword tersimpan" });
+  }
+
+  async kunci() {
+    const isi = el(`<p>Berkas bisa dibuka siapa saja tanpa kata sandi, tetapi <strong>tidak bisa diubah</strong>, diberi komentar, atau diisi formulir di pembaca PDF.</p>
+      <label class="pilih-baris"><input type="checkbox" id="f-kunci-cetak" checked> <span data-info="kunci-cetak">Izinkan mencetak</span></label>
+      <label class="pilih-baris"><input type="checkbox" id="f-kunci-salin" checked> <span data-info="kunci-salin">Izinkan menyalin teks</span></label>
+      <p class="bantu">Catatan: penguncian ini dihormati oleh pembaca PDF umum (Adobe, Edge, Chrome). Ini bukan pengganti tanda tangan digital bersertifikat.</p>`);
+    const r = await bukaDialog({ judul: "Kunci PDF", info: "alat-kunci", isi, tombol: [{ teks: "Batal", nilai: false }, { teks: "Lanjut simpan", jenis: "utama", nilai: true }] });
+    if (!r || !r.nilai) return;
+    const izin = {
+      printing: isi.querySelector("#f-kunci-cetak").checked ? "highResolution" : false,
+      copying: isi.querySelector("#f-kunci-salin").checked,
+      contentAccessibility: true, modifying: false, annotating: false, fillingForms: false, documentAssembly: false,
+    };
+    await this.simpan({ enkripsi: { userPassword: "", ownerPassword: acakSandi(), permissions: izin }, akhiran: "_terkunci", pesanSukses: "Berkas terkunci tersimpan" });
+  }
+
+  // ---------- Simpan ----------
+  async simpan({ enkripsi = null, akhiran = null, pesanSukses = "Tersimpan" } = {}) {
+    const dok = this.dok;
+    if (!dok || dok.jumlah === 0) { toast("Tidak ada halaman untuk disimpan.", { jenis: "peringatan" }); return false; }
+    const adaTtd = dok.halaman.some((h) => h.tempelan.some((t) => t.jenis === "gambar"));
+    const saran = namaDasar(dok.nama) + (akhiran || (adaTtd ? "_sign" : "_edit")) + ".pdf";
+    const isi = el(`<div class="isian"><label for="f-simpan-nama" data-info="simpan-nama">Nama berkas</label><input id="f-simpan-nama" type="text" value="${esc(saran)}"></div>
+      <p class="bantu">${dok.jumlah} halaman${dok.nomor ? ", dengan nomor halaman" : ""}${adaTtd ? ", dengan tanda tangan" : ""}${enkripsi ? (enkripsi.userPassword ? ", dengan password" : ", terkunci") : ""}.</p>`);
+    const r = await bukaDialog({ judul: "Simpan PDF", info: "alat-simpan", isi, tombol: [{ teks: "Batal", nilai: false }, { teks: "Simpan", jenis: "utama", nilai: true }] });
+    if (!r || !r.nilai) return false;
+    let nama = isi.querySelector("#f-simpan-nama").value.trim() || saran;
+    try {
+      muat("Menyiapkan PDF…");
+      await jeda();
+      const { bytes, hurufDiganti } = await buatPdf(dok, { enkripsi, judul: namaDasar(nama) });
+      selesaiMuat();
+      const s = await simpanBerkas(bytes, nama);
+      if (!s) return false;
+      if (!enkripsi) dok.adaPerubahan = false;
+      this.editor.perbaruiStatus();
+      toast(`${pesanSukses}: ${s.nama}` + (s.cara === "unduh" ? " (folder Unduhan)" : ""), { jenis: "sukses", lama: 6000 });
+      if (hurufDiganti) toast(`${hurufDiganti} huruf khusus di teks tempelan diganti tanda tanya karena tidak didukung huruf PDF standar.`, { jenis: "peringatan", lama: 9000 });
+      return true;
+    } catch (e) { selesaiMuat(); this.app.galat("Gagal menyimpan", e); return false; }
+  }
+}

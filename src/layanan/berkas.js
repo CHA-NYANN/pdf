@@ -1,0 +1,164 @@
+// Membuka dan menyimpan berkas, serta daftar Berkas Terbaru.
+// Chrome/Edge di PC: memakai File System Access API (pilih folder simpan, buka lagi berkas terbaru dari tempatnya).
+// Peramban lain dan HP: berkas dipilih lewat pemilih biasa dan disimpan ke folder Unduhan.
+import { zipSync } from "fflate";
+
+const bisaPilihFs = typeof window !== "undefined" && "showOpenFilePicker" in window;
+const bisaSimpanFs = typeof window !== "undefined" && "showSaveFilePicker" in window;
+const bisaFolder = typeof window !== "undefined" && "showDirectoryPicker" in window;
+
+export const MIME = { pdf: "application/pdf", gambar: "image/png,image/jpeg" };
+
+// Mengembalikan [{ nama, bytes: Uint8Array, ukuran, handle|null }] atau [] bila dibatalkan
+export async function pilihBerkas({ jenis = "pdf", banyak = false } = {}) {
+  if (bisaPilihFs) {
+    try {
+      const accept = jenis === "pdf" ? { "application/pdf": [".pdf"] } : { "image/png": [".png"], "image/jpeg": [".jpg", ".jpeg"] };
+      const handles = await window.showOpenFilePicker({ multiple: banyak, types: [{ description: jenis === "pdf" ? "Berkas PDF" : "Gambar JPG/PNG", accept }], excludeAcceptAllOption: false });
+      const hasil = [];
+      for (const h of handles) { const f = await h.getFile(); hasil.push({ nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: h, tipe: f.type }); }
+      return hasil;
+    } catch (e) {
+      if (e && e.name === "AbortError") return [];
+      // keamanan peramban kadang menolak (mis. di dalam bingkai); jatuh ke pemilih biasa
+    }
+  }
+  return new Promise((selesai) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = jenis === "pdf" ? ".pdf,application/pdf" : "image/png,image/jpeg";
+    input.multiple = banyak;
+    input.style.display = "none";
+    document.body.appendChild(input);
+    let sudah = false;
+    input.addEventListener("change", async () => {
+      sudah = true;
+      const hasil = [];
+      for (const f of input.files) hasil.push({ nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: null, tipe: f.type });
+      input.remove();
+      selesai(hasil);
+    });
+    input.addEventListener("cancel", () => { if (!sudah) { input.remove(); selesai([]); } });
+    input.click();
+  });
+}
+
+export function namaAman(nama, akhiran) {
+  let n = String(nama || "dokumen").replace(/[\\/:*?"<>|]+/g, "_").trim();
+  if (!n) n = "dokumen";
+  if (akhiran && !n.toLowerCase().endsWith(akhiran)) n += akhiran;
+  return n;
+}
+export function namaDasar(nama) { return String(nama || "dokumen").replace(/\.pdf$/i, ""); }
+
+// Menyimpan satu berkas. Mengembalikan { nama, cara: "folder"|"unduh", handle } atau null bila dibatalkan.
+export async function simpanBerkas(bytes, saranNama, mime = MIME.pdf) {
+  const nama = namaAman(saranNama, mime === MIME.pdf ? ".pdf" : "");
+  if (bisaSimpanFs) {
+    try {
+      const h = await window.showSaveFilePicker({ suggestedName: nama, types: mime === MIME.pdf ? [{ description: "Berkas PDF", accept: { "application/pdf": [".pdf"] } }] : [{ description: "Arsip ZIP", accept: { "application/zip": [".zip"] } }] });
+      const w = await h.createWritable();
+      await w.write(bytes);
+      await w.close();
+      return { nama: h.name, cara: "folder", handle: h };
+    } catch (e) {
+      if (e && e.name === "AbortError") return null;
+    }
+  }
+  unduh(bytes, nama, mime);
+  return { nama, cara: "unduh", handle: null };
+}
+
+export function unduh(bytes, nama, mime) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: mime || MIME.pdf }));
+  const a = document.createElement("a");
+  a.href = url; a.download = nama; a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// Menyimpan banyak berkas: ke folder pilihan (PC) atau satu berkas ZIP. daftar = [{ nama, bytes }]
+export async function simpanBanyak(daftar, namaZip) {
+  if (bisaFolder) {
+    try {
+      const folder = await window.showDirectoryPicker({ mode: "readwrite" });
+      for (const b of daftar) {
+        const h = await folder.getFileHandle(namaAman(b.nama, ".pdf"), { create: true });
+        const w = await h.createWritable(); await w.write(b.bytes); await w.close();
+      }
+      return { cara: "folder", folder: folder.name, jumlah: daftar.length };
+    } catch (e) {
+      if (e && e.name === "AbortError") return null;
+    }
+  }
+  const isi = {};
+  for (const b of daftar) isi[namaAman(b.nama, ".pdf")] = b.bytes;
+  const zip = zipSync(isi, { level: 0 });
+  unduh(zip, namaAman(namaZip, ".zip"), "application/zip");
+  return { cara: "zip", nama: namaAman(namaZip, ".zip"), jumlah: daftar.length };
+}
+
+export function ukuranTeks(byte) {
+  if (byte < 1024) return byte + " B";
+  if (byte < 1024 * 1024) return (byte / 1024).toFixed(1) + " KB";
+  return (byte / 1024 / 1024).toFixed(1) + " MB";
+}
+
+// ---------- Berkas Terbaru (IndexedDB) ----------
+const DB = "lunpia", STORE = "terbaru", MAKS = 8, MAKS_SALINAN = 15 * 1024 * 1024;
+function db() {
+  return new Promise((ok, gagal) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "id" });
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => gagal(r.error);
+  });
+}
+async function tx(mode, fn) {
+  const d = await db();
+  return new Promise((ok, gagal) => {
+    const t = d.transaction(STORE, mode);
+    const s = t.objectStore(STORE);
+    const hasil = fn(s);
+    t.oncomplete = () => { ok(hasil && hasil.result !== undefined ? hasil.result : hasil); d.close(); };
+    t.onerror = () => { gagal(t.error); d.close(); };
+  });
+}
+
+export async function daftarTerbaru() {
+  try {
+    const semua = await tx("readonly", (s) => s.getAll());
+    return (semua || []).sort((a, b) => b.waktu - a.waktu);
+  } catch (e) { return []; }
+}
+
+// Catat berkas yang dibuka. Bila ada handle (PC) hanya handle yang disimpan; tanpa handle (HP) disimpan salinan
+// isinya (maks. 15 MB per berkas) supaya bisa dibuka lagi.
+export async function catatTerbaru(b) {
+  try {
+    const lama = await daftarTerbaru();
+    const sama = lama.find((x) => x.nama === b.nama && x.ukuran === b.ukuran);
+    const entri = { id: sama ? sama.id : "t" + Date.now() + Math.random().toString(36).slice(2, 6), nama: b.nama, ukuran: b.ukuran, waktu: Date.now(), handle: b.handle || null, bytes: !b.handle && b.ukuran <= MAKS_SALINAN ? b.bytes : null };
+    await tx("readwrite", (s) => s.put(entri));
+    const sisa = (await daftarTerbaru()).slice(MAKS);
+    if (sisa.length) await tx("readwrite", (s) => sisa.forEach((x) => s.delete(x.id)));
+  } catch (e) { /* daftar terbaru hanya kemudahan; kegagalan diabaikan */ }
+}
+
+export async function hapusTerbaru(id) {
+  try { await tx("readwrite", (s) => (id ? s.delete(id) : s.clear())); } catch (e) { /* abaikan */ }
+}
+
+// Mengambil kembali isi berkas terbaru. Bisa meminta izin peramban (PC). Mengembalikan objek seperti pilihBerkas.
+export async function bukaTerbaru(entri) {
+  if (entri.handle) {
+    const izin = await entri.handle.queryPermission({ mode: "read" });
+    if (izin !== "granted" && (await entri.handle.requestPermission({ mode: "read" })) !== "granted") throw new Error("Izin membuka berkas ditolak.");
+    const f = await entri.handle.getFile();
+    return { nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: entri.handle };
+  }
+  if (entri.bytes) return { nama: entri.nama, ukuran: entri.ukuran, bytes: new Uint8Array(entri.bytes), handle: null };
+  throw new Error("Salinan berkas ini tidak tersimpan (berkas terlalu besar). Silakan buka lewat tombol Buka PDF.");
+}
+
+export const kemampuan = { bisaPilihFs, bisaSimpanFs, bisaFolder };
