@@ -6,7 +6,6 @@
 
 export const INFO = {
   // ---------- Beranda ----------
-  "aksi-buka": ["Buka PDF", "Membuka satu berkas PDF untuk dilihat dan disunting.", "Berkas asli tidak berubah sampai Anda menekan Simpan."],
   "aksi-gabung": ["Gabung PDF", "Menggabungkan beberapa PDF menjadi satu berkas.", "Pilih semua berkasnya sekaligus, lalu atur urutannya sebelum digabung."],
   "aksi-pisah": ["Pisah PDF", "Memecah satu PDF menjadi beberapa berkas.", "Bisa ambil halaman tertentu, pisah tiap sekian halaman, atau per kelompok halaman."],
   "aksi-putar": ["Putar PDF", "Memutar halaman yang miring atau terbalik.", "Bisa semua halaman atau halaman tertentu saja, misalnya 1, 3-5."],
@@ -23,10 +22,6 @@ export const INFO = {
   "aksi-kunci": ["Kunci PDF", "Menyimpan PDF yang bisa dibuka siapa saja tetapi tidak bisa diubah.", "Pembaca tetap bisa melihat dan (bila diizinkan) mencetak atau menyalin teks."],
   "berkas-terbaru": ["Berkas Terbaru", "Daftar PDF yang terakhir dibuka di perangkat ini. Klik untuk membuka lagi.", "Di HP isi berkas ikut disimpan di perangkat ini; tekan \"Hapus daftar\" bila perangkat dipakai bersama."],
   "hapus-terbaru": ["Hapus daftar", "Mengosongkan daftar Berkas Terbaru dan salinan berkas yang tersimpan di perangkat ini.", "Berkas asli di folder Anda tidak ikut terhapus."],
-  "pasang-chrome": ["Pasang dari peramban", "Memasang LUNPIA sebagai aplikasi dari Chrome atau Edge, di PC, laptop, maupun HP.", "Setelah terpasang, LUNPIA punya ikon sendiri dan tetap bisa dipakai tanpa internet."],
-  "unduh-windows": ["Unduh untuk Windows", "Mengunduh pemasang LUNPIA untuk Windows (berkas .exe).", "Jalankan berkasnya lalu ikuti langkahnya. Bila Windows memperingatkan, pilih \"More info\" lalu \"Run anyway\"."],
-  "unduh-android": ["Unduh untuk Android", "Mengunduh LUNPIA untuk HP Android (berkas .apk).", "Buka berkasnya di HP. Bila diminta, izinkan pemasangan dari sumber ini."],
-  "panduan": ["Panduan", "Menampilkan semua penjelasan tombol LUNPIA dalam satu halaman.", "Isinya sama dengan tombol i di setiap tombol."],
 
   // ---------- Bilah alat editor ----------
   "alat-beranda": ["Beranda", "Kembali ke halaman awal.", "Dokumen ini tetap terbuka dan bisa dilanjutkan dari tombol \"Lanjutkan\" di Beranda."],

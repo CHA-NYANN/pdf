@@ -3,7 +3,7 @@ import "./gaya.css";
 import { pasangTema } from "./ui/tema.js";
 import { registerSW } from "virtual:pwa-register";
 import { ikon } from "./ui/ikon.js";
-import { mulaiInfo, semuaInfo } from "./ui/info.js";
+import { mulaiInfo } from "./ui/info.js";
 import { bukaDialog, konfirmasi, pesan, toast, muat, selesaiMuat, jeda, esc } from "./ui/dialog.js";
 import { Dokumen } from "./inti/dokumen.js";
 import { bacaKeywords } from "./inti/riwayat.js";
@@ -83,7 +83,6 @@ class Aplikasi {
             <button type="button" data-tema-pilih="terang" aria-pressed="true">Terang</button>
             <button type="button" data-tema-pilih="gelap" aria-pressed="false">Gelap</button>
           </div>
-          <button type="button" class="tombol hantu" data-panduan data-info="panduan" aria-label="Panduan">${ikon("bantuan")}<span>Panduan</span></button>
         </div>
       </header>
       <main class="beranda">
@@ -91,8 +90,9 @@ class Aplikasi {
         <section class="sambutan">
           <h1>Buka PDF Anda</h1>
           <p>Lihat atau sunting PDF. Semua berkas diproses di perangkat Anda.</p>
-          <button type="button" class="tombol utama" data-aksi-cepat="buka" data-info="aksi-buka">${ikon("buka")}<span>Pilih berkas</span></button>
+          <button type="button" class="tombol utama" data-aksi-cepat="buka">${ikon("buka")}<span>Pilih berkas</span></button>
         </section>
+        <nav class="nav-bawah" aria-label="Pindah ke bagian">${[...KATEGORI.map(([id, judul, ik]) => [id, judul, ik]), ["terbaru", "Berkas Terbaru", "riwayat"]].map(([id, judul, ik]) => `<button type="button" data-ke="kat-${id}" aria-label="${judul}" title="${judul}">${ikon(ik)}</button>`).join("")}</nav>
         <nav class="kategori-nav" aria-label="Kategori alat">${KATEGORI.map(([id, judul]) => `<button type="button" class="chip" data-ke="kat-${id}">${judul}</button>`).join("")}<button type="button" class="chip" data-ke="kat-terbaru">Berkas Terbaru</button></nav>
         ${kategori}
         <p class="bantu seret">Atau seret berkas ke jendela ini: PDF untuk disunting, gambar/teks menjadi PDF, SQL/Excel untuk Ekstraksi Data.</p>
@@ -104,20 +104,20 @@ class Aplikasi {
         <div class="pasang"${window.lunpiaDesktop ? " hidden" : ""}>
           <span class="pasang-judul">Pasang LUNPIA:</span>
           <div class="pasang-tombol">
-            <button type="button" class="tombol kecil utama" data-pasang="peramban" data-info="pasang-chrome">${ikon("peramban")}<span>Dari Chrome / Edge</span></button>
-            <button type="button" class="tombol kecil" data-pasang="windows" data-info="unduh-windows">${ikon("monitor")}<span>Windows</span></button>
-            <button type="button" class="tombol kecil" data-pasang="android" data-info="unduh-android">${ikon("hp")}<span>Android</span></button>
+            <button type="button" class="tombol kecil utama" data-pasang="peramban">${ikon("peramban")}<span>Dari Chrome / Edge</span></button>
+            <button type="button" class="tombol kecil" data-pasang="windows">${ikon("monitor")}<span>Windows</span></button>
+            <button type="button" class="tombol kecil" data-pasang="android">${ikon("hp")}<span>Android</span></button>
           </div>
         </div>
         <div class="kaki-versi">LUNPIA v${VERSI} · ${INSTANSI}</div>
       </footer>`;
     pasangTema(el);
+    this.pasangNavBawah(el);
     el.addEventListener("click", (e) => {
       const k = e.target.closest("[data-aksi-cepat]");
       if (k) return this.aksiCepat(k.dataset.aksiCepat);
       const ke = e.target.closest("[data-ke]");
       if (ke) { const t = document.getElementById(ke.dataset.ke); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
-      if (e.target.closest("[data-panduan]")) return this.panduan();
       if (e.target.closest("[data-lanjut]")) return this.tampil("editor");
       if (e.target.closest("[data-hapus-terbaru]")) return this.kosongkanTerbaru();
       const p = e.target.closest("[data-pasang]");
@@ -129,6 +129,27 @@ class Aplikasi {
     });
     this.isiTerbaru();
     this.perbaruiTombolPasang();
+  }
+
+  // Navigasi bawah di HP: tombol ikon untuk melompat ke bagian Beranda; yang menyala mengikuti gulir,
+  // kecuali setelah diketuk: pilihan pengguna dipertahankan sampai pengguna menggulir sendiri.
+  pasangNavBawah(el) {
+    const tombol = [...el.querySelectorAll(".nav-bawah [data-ke]")];
+    let pilihan = null;
+    const nyalakan = (aktif) => tombol.forEach((b, i) => { b.classList.toggle("aktif", i === aktif); if (i === aktif) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
+    const tandai = () => {
+      if (pilihan !== null) return;
+      const batas = el.getBoundingClientRect().top + el.clientHeight * 0.35;
+      let aktif = 0;
+      tombol.forEach((b, i) => { const sec = document.getElementById(b.dataset.ke); if (sec && sec.getBoundingClientRect().top <= batas) aktif = i; });
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 4) aktif = tombol.length - 1; // sudah di dasar halaman
+      nyalakan(aktif);
+    };
+    el.addEventListener("scroll", tandai, { passive: true });
+    window.addEventListener("resize", tandai);
+    for (const ev of ["touchstart", "wheel", "keydown"]) el.addEventListener(ev, () => { pilihan = null; }, { passive: true });
+    tombol.forEach((b, i) => b.addEventListener("click", () => { pilihan = i; nyalakan(i); }));
+    tandai();
   }
 
   async isiTerbaru() {
@@ -312,23 +333,6 @@ class Aplikasi {
   galat(judul, e) {
     console.error(e);
     pesan(judul, `<p>${esc((e && e.message) || String(e))}</p><p class="bantu">Bila berulang, catat nama berkas dan langkahnya lalu laporkan.</p>`);
-  }
-
-  panduan() {
-    const kelompok = [
-      ["Beranda", "aksi-|lanjutkan|berkas-terbaru|hapus-terbaru|pasang-|unduh-|panduan"],
-      ["Bilah alat", "alat-"],
-      ["Tampilan, halaman, dan izin", "zoom-|hal-|izin-|riwayat-"],
-      ["Isian di dialog", "putar-|pisah-|gabung-|nomor-|ttd-|otomatis-|gambar-|sandi-|kunci-|simpan-|tempelan-|hapus-mode|hapus-rentang|pindah-|berkas-daftar|kompres-|qr-"],
-      ["Ekstraksi Data", "data-"],
-    ];
-    const semua = semuaInfo();
-    const isi = kelompok.map(([judul, pola]) => {
-      const re = new RegExp("^(" + pola + ")");
-      const item = semua.filter((x) => re.test(x.kunci));
-      return `<h3>${judul}</h3><dl class="panduan">${item.map((x) => `<dt>${esc(x.judul)}</dt><dd>${esc(x.isi)}${x.tips ? ` <span class="bantu">${esc(x.tips)}</span>` : ""}</dd>`).join("")}</dl>`;
-    }).join("");
-    bukaDialog({ judul: "Panduan LUNPIA", isi: `<div class="panduan-isi">${isi}</div>`, lebar: "720px" });
   }
 
   // ---------- pemasangan ----------

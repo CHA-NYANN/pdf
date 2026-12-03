@@ -716,3 +716,14 @@ details.menu .ikon { width: 14px; height: 14px; }
   .kaki-aplikasi .pasang-tombol { display: flex; width: 100%; }
   .kaki-aplikasi .pasang-tombol .tombol { flex: 1 1 auto; justify-content: center; padding-inline: 10px; }
 }
+
+/* ---------- Navigasi bawah di HP (hanya ikon) ---------- */
+.nav-bawah { display: none; }
+@media (max-width: 600px) {
+  .kategori-nav { display: none; }
+  .nav-bawah { display: flex; justify-content: space-around; position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--kartu); border-top: 1px solid var(--garis); box-shadow: 0 -6px 18px rgba(20, 12, 40, .08); }
+  .nav-bawah button { display: grid; place-items: center; flex: 1; max-width: 76px; height: 48px; border: 0; border-radius: 14px; background: transparent; color: var(--redup); }
+  .nav-bawah button .ikon { width: 24px; height: 24px; }
+  .nav-bawah button.aktif { background: var(--primer-muda); color: var(--primer); }
+  .kaki-aplikasi { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+}

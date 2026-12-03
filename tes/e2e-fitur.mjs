@@ -92,9 +92,10 @@ async function ujiPC() {
 
     await bagian("Beranda", c, async () => {
       cek("Beranda: 5 kategori, 13 kartu, chip kategori untuk lompat", (await c.ev(`document.querySelectorAll('.kategori').length`)) === 5 && (await c.ev(`document.querySelectorAll('.kartu-aksi').length`)) === 13 && (await c.ev(`document.querySelectorAll('.kategori-nav .chip').length`)) === 5);
-      await c.klik('[data-ke="kat-qr"]');
-      await tidur(500);
-      cek("Chip kategori menggulir ke QR Code", (await c.ev(`document.getElementById('kat-qr').getBoundingClientRect().top`)) < 400);
+      await c.ev(`document.getElementById('beranda').scrollTop = 0`);
+      await c.klik('.kategori-nav [data-ke="kat-data"]');
+      await tidur(700);
+      cek("Chip kategori menggulir ke bagian Ekstraksi Data hingga terlihat di layar", (await c.ev(`document.getElementById('beranda').scrollTop`)) > 100 && (await c.ev(`(function(){var t=document.getElementById('kat-data').getBoundingClientRect().top; return t>=0 && t<innerHeight-120;})()`)) === true);
       await c.ev(`document.getElementById('beranda').scrollTop = 0`);
       await c.foto("tes/foto/e2e-fitur-beranda.png");
       cek("Hanya satu bilah gulir di Beranda (halaman tidak ikut menggulir)", (await c.ev(`document.documentElement.scrollHeight <= document.documentElement.clientHeight`)) === true, await c.ev(`document.documentElement.scrollHeight+'/'+document.documentElement.clientHeight`));
@@ -549,13 +550,10 @@ async function ujiPC() {
       cek("Alat geser bisa dimatikan", (await c.ev(`document.querySelector('[data-zoom="geser"]').getAttribute('aria-pressed')`)) === "false");
     });
 
-    await bagian("Tombol i dan Panduan", c, async () => {
+    await bagian("Tombol i", c, async () => {
       await c.ev(`window.__lunpia.tampil('beranda')`);
-      await c.klik("[data-panduan]");
-      await p.tunggu(`!!document.querySelector('dialog[open] .panduan')`, 4000, "panduan");
-      const jumlahDt = await c.ev(`document.querySelectorAll('dialog[open] .panduan dt').length`);
-      cek(`Panduan memuat semua ${Object.keys(INFO).length} penjelasan tepat satu kali`, jumlahDt === Object.keys(INFO).length, [jumlahDt, Object.keys(INFO).length]);
-      await p.tombolDialog("Tutup").catch(() => p.tutupDialog());
+      cek("Tombol Panduan sudah dihapus (penjelasan ada di tombol i)", (await c.ev(`!document.querySelector('[data-panduan]')`)) === true);
+      cek("Tombol Pilih berkas dan tombol pasang di footer tanpa tombol i", (await c.ev(`!document.querySelector('.sambutan .info-btn') && !document.querySelector('.kaki-aplikasi .info-btn')`)) === true);
       const dilihat = JSON.parse(await c.ev(`JSON.stringify([...window.__kunciInfo])`));
       const hilang = dilihat.filter((k) => !INFO[k]);
       cek(`Semua ${dilihat.length} kunci tombol i yang tampil selama uji punya penjelasan`, hilang.length === 0, hilang);
@@ -608,6 +606,21 @@ async function ujiHP() {
     await c.buka(URL_APP, 2500);
     await bagian("Tampilan HP", c, async () => {
       cek("Beranda HP tidak melebar ke samping", (await lebar()) <= 390);
+      cek("HP: chip kategori yang bisa digeser disembunyikan, diganti navigasi bawah berisi ikon saja", (await c.ev(`getComputedStyle(document.querySelector('.kategori-nav')).display`)) === "none" && (await c.ev(`getComputedStyle(document.querySelector('.nav-bawah')).display`)) === "flex" && (await c.ev(`[...document.querySelectorAll('.nav-bawah button')].every(b=>b.textContent.trim()==='' && b.querySelector('svg') && b.getAttribute('aria-label'))`)) === true && (await c.ev(`document.querySelectorAll('.nav-bawah button').length`)) === 5);
+      const dasar = await c.ev(`(function(){var b=document.querySelector('.nav-bawah').getBoundingClientRect(); return [b.bottom, innerHeight];})()`);
+      cek("HP: navigasi bawah menempel di dasar layar", Math.abs(dasar[0] - dasar[1]) <= 1, dasar);
+      await ketuk('.nav-bawah [data-ke="kat-qr"]');
+      await tidur(900);
+      cek("HP: mengetuk ikon QR menggulir ke bagian QR Code (terlihat) dan hanya ikon itu yang menyala", (await c.ev(`(function(){var t=document.getElementById('kat-qr').getBoundingClientRect().top; return t>=0 && t<innerHeight-120;})()`)) === true && (await c.ev(`[...document.querySelectorAll('.nav-bawah button.aktif')].map(b=>b.dataset.ke).join()`)) === "kat-qr", await c.ev(`JSON.stringify({top: document.getElementById('kat-qr').getBoundingClientRect().top, aktif: [...document.querySelectorAll('.nav-bawah button.aktif')].map(b=>b.dataset.ke), st: document.getElementById('beranda').scrollTop})`));
+      await c.kirim("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 200, y: 300 }] });
+      await c.kirim("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 200, y: 200 }] });
+      await c.kirim("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await tidur(500);
+      await c.ev(`document.getElementById('beranda').scrollTop = 0`);
+      await tidur(300);
+      cek("HP: setelah pengguna menggulir sendiri, ikon kembali mengikuti posisi (paling atas = Konversi)", (await c.ev(`[...document.querySelectorAll('.nav-bawah button.aktif')].map(b=>b.dataset.ke).join()`)) === "kat-konversi");
+      await c.foto("tes/foto/e2e-fitur-hp-navbawah.png");
+      await c.ev(`document.getElementById('beranda').scrollTop = 0`);
       await c.foto("tes/foto/e2e-fitur-hp-beranda.png");
       await p.antre("data.sql");
       await ketuk('[data-aksi-cepat="data"]');
