@@ -23,7 +23,7 @@ export async function bukaPdf(bytes, sandi) {
     return await tugas.promise;
   } catch (e) {
     if (e && e.name === "PasswordException") throw new SandiDiperlukan(e.code === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD);
-    if (e && e.name === "InvalidPDFException") throw new Error("Berkas ini bukan PDF yang sah atau sudah rusak.");
+    if (e && e.name === "InvalidPDFException") throw new Error("PDF ini rusak atau terpotong (sering terjadi bila unduhan belum selesai). Unduh atau salin ulang berkasnya, lalu coba lagi.");
     throw e;
   }
 }

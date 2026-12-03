@@ -8,13 +8,13 @@ import { bukaDialog, konfirmasi, pesan, toast, muat, selesaiMuat, jeda, esc } fr
 import { Dokumen } from "./inti/dokumen.js";
 import { bacaKeywords } from "./inti/riwayat.js";
 import { bukaPdf, infoHalaman, bacaIzin, bacaKataKunci, SandiDiperlukan } from "./layanan/pdfjs.js";
-import { pilihBerkas, daftarTerbaru, catatTerbaru, hapusTerbaru, bukaTerbaru, ukuranTeks } from "./layanan/berkas.js";
+import { pilihBerkas, daftarTerbaru, catatTerbaru, hapusTerbaru, bukaTerbaru, ukuranTeks, kenaliBerkas } from "./layanan/berkas.js";
 import { jenisGambar } from "./layanan/gambar.js";
 import { Editor, htmlEditor } from "./tampilan/editor.js";
 import { Fitur } from "./tampilan/fitur.js";
 import { Alat } from "./tampilan/alat.js";
 import { TampilanData, htmlData } from "./tampilan/data.js";
-import { VERSI, INSTANSI, UNDUHAN } from "./konfigurasi.js";
+import { VERSI, UNDUHAN } from "./konfigurasi.js";
 
 // Beranda dikelompokkan seperti LUNPIA 2.x: [id, judul, ikon, [[aksi, ikon, judul, keterangan]]]
 const KATEGORI = [
@@ -46,6 +46,7 @@ const PERLU_UBAH = ["putar", "pisah", "gabung", "hapus", "nomor", "teks", "gamba
 const PERLU_TTD = ["ttd", "ttdotomatis"];
 
 class IzinDitolak extends Error {}
+class BerkasBukanPdf extends Error {}
 
 class Aplikasi {
   constructor() {
@@ -59,6 +60,7 @@ class Aplikasi {
     this.fitur = new Fitur(this);
     this.alat = new Alat(this);
     this.data = new TampilanData(document.getElementById("dataWadah"), this);
+    this.terapkanTombolI();
     this.gambarBeranda();
     this.pasangPeristiwaGlobal();
     mulaiInfo();
@@ -70,6 +72,34 @@ class Aplikasi {
   }
   aturPetugas(nama) { try { if (nama) localStorage.setItem("lunpia.petugas", nama); } catch (e) { /* penyimpanan dinonaktifkan */ } }
 
+  // ---------- pengaturan ----------
+  // Tombol "i" bisa disembunyikan oleh pengguna yang sudah paham; pilihan disimpan di perangkat.
+  tombolISembunyi() { try { return localStorage.getItem("lunpia.tombolI") === "sembunyi"; } catch (e) { return false; } }
+  terapkanTombolI() { document.documentElement.dataset.tombolI = this.tombolISembunyi() ? "sembunyi" : "tampil"; }
+  aturTombolI(sembunyi) { try { localStorage.setItem("lunpia.tombolI", sembunyi ? "sembunyi" : "tampil"); } catch (e) { /* penyimpanan dinonaktifkan */ } this.terapkanTombolI(); }
+
+  async bukaPengaturan() {
+    const isi = document.createElement("div");
+    isi.innerHTML = `<section class="pengaturan-bagian"><h3>Tampilan</h3>
+        <div class="pengaturan-baris"><span class="pengaturan-label">Tema</span>
+          <div class="pilih-tema" role="group" aria-label="Tema tampilan"><button type="button" data-tema-pilih="terang" aria-pressed="true">Terang</button><button type="button" data-tema-pilih="gelap" aria-pressed="false">Gelap</button></div></div>
+        <label class="pengaturan-baris"><span class="pengaturan-label">Tombol penjelasan (i)<small>Tampilkan tombol i di setiap tombol</small></span>
+          <input type="checkbox" class="saklar" role="switch" data-saklar-i ${this.tombolISembunyi() ? "" : "checked"}></label></section>
+      ${window.lunpiaDesktop ? "" : `<section class="pengaturan-bagian"><h3>Pasang LUNPIA</h3>
+        <p class="bantu">Pasang supaya bisa dibuka dari ikon di layar dan tetap berjalan tanpa internet.</p>
+        <div class="pasang-tombol">
+          <button type="button" class="tombol utama" data-pasang="peramban">${ikon("peramban")}<span>Dari Chrome / Edge</span></button>
+          <button type="button" class="tombol" data-pasang="windows">${ikon("monitor")}<span>Unduh untuk Windows</span></button>
+          <button type="button" class="tombol" data-pasang="android">${ikon("hp")}<span>Unduh untuk Android</span></button>
+        </div></section>`}`;
+    pasangTema(isi);
+    isi.querySelector("[data-saklar-i]").addEventListener("change", (e) => this.aturTombolI(!e.target.checked));
+    isi.addEventListener("click", (e) => { const p = e.target.closest("[data-pasang]"); if (p) this.pasangAplikasi(p.dataset.pasang); });
+    const dialog = bukaDialog({ judul: "Pengaturan", isi, tombol: [{ teks: "Selesai", jenis: "utama", nilai: true }] });
+    this.perbaruiTombolPasang();
+    await dialog;
+  }
+
   // ---------- Beranda ----------
   gambarBeranda() {
     const el = document.getElementById("beranda");
@@ -79,10 +109,7 @@ class Aplikasi {
     el.innerHTML = `<header class="kepala-aplikasi">
         <div class="merek"><img src="/ikon/logo-lunpia.svg" alt="" width="40" height="40"><div><strong>LUNPIA</strong><span>Layanan Unit PDF Integrasi Akurat</span></div></div>
         <div class="kepala-aksi">
-          <div class="pilih-tema" role="group" aria-label="Tema tampilan">
-            <button type="button" data-tema-pilih="terang" aria-pressed="true">Terang</button>
-            <button type="button" data-tema-pilih="gelap" aria-pressed="false">Gelap</button>
-          </div>
+          <button type="button" class="ikon-tombol pengaturan" data-pengaturan aria-label="Pengaturan" title="Pengaturan">${ikon("pengaturan")}</button>
         </div>
       </header>
       <main class="beranda">
@@ -100,22 +127,13 @@ class Aplikasi {
             <button type="button" class="tombol kecil hantu" data-hapus-terbaru data-info="hapus-terbaru">${ikon("hapus")}<span>Hapus daftar</span></button></div>
           <div class="tabel-wadah"><table class="tabel-terbaru"><thead><tr><th>Nama berkas</th><th>Dibuka</th><th>Ukuran</th><th><span class="sr">Aksi</span></th></tr></thead><tbody><tr><td colspan="4" class="bantu">Memuat…</td></tr></tbody></table></div></section>
       </main>
-      <footer class="kaki-aplikasi">
-        <div class="pasang"${window.lunpiaDesktop ? " hidden" : ""}>
-          <span class="pasang-judul">Pasang LUNPIA:</span>
-          <div class="pasang-tombol">
-            <button type="button" class="tombol kecil utama" data-pasang="peramban">${ikon("peramban")}<span>Dari Chrome / Edge</span></button>
-            <button type="button" class="tombol kecil" data-pasang="windows">${ikon("monitor")}<span>Windows</span></button>
-            <button type="button" class="tombol kecil" data-pasang="android">${ikon("hp")}<span>Android</span></button>
-          </div>
-        </div>
-        <div class="kaki-versi">LUNPIA v${VERSI} · ${INSTANSI}</div>
-      </footer>`;
+      <footer class="kaki-aplikasi"><div class="kaki-versi">LUNPIA v${VERSI}</div></footer>`;
     pasangTema(el);
     this.pasangNavBawah(el);
     el.addEventListener("click", (e) => {
       const k = e.target.closest("[data-aksi-cepat]");
       if (k) return this.aksiCepat(k.dataset.aksiCepat);
+      if (e.target.closest("[data-pengaturan]")) return this.bukaPengaturan();
       const ke = e.target.closest("[data-ke]");
       if (ke) { const t = document.getElementById(ke.dataset.ke); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
       if (e.target.closest("[data-lanjut]")) return this.tampil("editor");
@@ -195,6 +213,8 @@ class Aplikasi {
     try {
       for (let i = 0; i < daftar.length; i++) {
         const b = daftar[i];
+        const kenal = kenaliBerkas(b.bytes);
+        if (!kenal.pdf) throw new BerkasBukanPdf(`"${b.nama}" tidak bisa dibuka sebagai PDF (${kenal.jenis}, ${ukuranTeks(b.bytes.length)}). ${kenal.saran}`);
         let sandi = null, pdf = null, salah = false;
         for (;;) {
           muat(`Membuka ${b.nama}…`, daftar.length > 1 ? (i / daftar.length) * 100 : null);
@@ -228,6 +248,7 @@ class Aplikasi {
     } catch (e) {
       selesaiMuat();
       if (e instanceof IzinDitolak) toast(e.message, { jenis: "peringatan", lama: 8000 });
+      else if (e instanceof BerkasBukanPdf) pesan("Berkas bukan PDF", `<p>${esc(e.message)}</p>`);
       else this.galat("Berkas tidak bisa dibuka", e);
       return false;
     }

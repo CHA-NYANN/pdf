@@ -9,6 +9,7 @@ import { createRequire } from "module";
 import fs from "fs";
 import path from "path";
 import jsQR from "jsqr";
+import { VERSI } from "../src/konfigurasi.js";
 import { INFO } from "../src/ui/info.js";
 import { bacaSql, tulisSql } from "../src/inti/data.js";
 import { bacaKeywords } from "../src/inti/riwayat.js";
@@ -550,6 +551,56 @@ async function ujiPC() {
       cek("Alat geser bisa dimatikan", (await c.ev(`document.querySelector('[data-zoom="geser"]').getAttribute('aria-pressed')`)) === "false");
     });
 
+    await bagian("Berkas yang dipilih ternyata bukan PDF", c, async () => {
+      await c.ev(`window.__lunpia.tampil('beranda')`);
+      const kasus = [
+        ["foto.pdf", baca("exif6.jpg"), /gambar JPG/],
+        ["kosong.pdf", Buffer.alloc(0), /kosong/],
+        ["laporan.pdf", Buffer.from("<!DOCTYPE html><html><body>Masuk dulu</body></html>"), /halaman web/],
+        ["dokumen.pdf", Buffer.from([0x50, 0x4b, 3, 4, 0, 0, 0, 0]), /Office|ZIP/],
+        ["terpotong.pdf", berkasUji["Contoh.pdf"][0].subarray(0, 300), /rusak|terpotong/],
+      ];
+      for (const [nama, isi, pola] of kasus) {
+        await antreBuf(c, nama, isi, "application/pdf");
+        await c.klik('[data-aksi-cepat="buka"]');
+        await p.tunggu(`!!document.querySelector('dialog[open] .dialog-isi')`, 6000, "pesan untuk " + nama);
+        const teks = await c.ev(`document.querySelector('dialog[open] .dialog-isi').textContent`);
+        cek(`Berkas ${nama}: pesan menjelaskan jenis sebenarnya`, pola.test(teks) && (nama.startsWith("terpotong") || teks.includes(nama.startsWith("kosong") ? "0 B" : nama)), teks.slice(0, 160));
+        await p.tombolDialog("Mengerti");
+      }
+      cek("Setelah semua pesan itu, aplikasi tetap berjalan di Beranda", (await c.ev(`!document.getElementById('beranda').hidden`)) === true);
+    });
+
+    await bagian("Pengaturan (roda gigi)", c, async () => {
+      await c.ev(`window.__lunpia.tampil('beranda'); localStorage.removeItem('lunpia.tema'); localStorage.removeItem('lunpia.tombolI')`);
+      await c.buka(URL_APP, 2000);
+      cek("Pojok kanan atas hanya berisi ikon pengaturan (tema dan tombol pasang tidak lagi di luar)", (await c.ev(`document.querySelectorAll('.kepala-aplikasi [data-pengaturan]').length`)) === 1 && (await c.ev(`document.querySelectorAll('.kepala-aplikasi .pilih-tema').length`)) === 0 && (await c.ev(`document.querySelectorAll('[data-pasang]').length`)) === 0);
+      cek("Footer hanya memuat versi, tanpa 'Balai Besar POM di Semarang'", (await c.ev(`document.querySelector('.kaki-aplikasi').textContent.trim()`)) === "LUNPIA v" + VERSI, await c.ev(`document.querySelector('.kaki-aplikasi').textContent.trim()`));
+      await c.klik("[data-pengaturan]");
+      await p.tunggu(`!!document.querySelector('dialog[open] .pengaturan-bagian')`, 4000, "dialog pengaturan");
+      await c.foto("tes/foto/e2e-fitur-pengaturan.png");
+      cek("Pengaturan memuat tombol pasang: Chrome/Edge, Windows, Android", (await c.ev(`[...document.querySelectorAll('dialog[open] [data-pasang]')].map(b=>b.dataset.pasang).join()`)) === "peramban,windows,android");
+      await c.klik('dialog[open] [data-tema-pilih="gelap"]');
+      cek("Tema Gelap dipasang dari pengaturan", (await c.ev(`document.documentElement.dataset.tema`)) === "gelap");
+      const tampilI = () => c.ev(`[...document.querySelectorAll('.info-btn')].filter(b=>b.getClientRects().length>0).length`);
+      cek("Tombol i tampil secara bawaan", (await tampilI()) > 5, await tampilI());
+      await c.klik("dialog[open] [data-saklar-i]");
+      cek("Mematikan saklar tombol penjelasan menyembunyikan semua tombol i", (await tampilI()) === 0, await tampilI());
+      await p.tombolDialog("Selesai");
+      await c.buka(URL_APP, 2500);
+      cek("Pilihan tema dan tombol i bertahan setelah halaman dimuat ulang", (await c.ev(`document.documentElement.dataset.tema`)) === "gelap" && (await tampilI()) === 0);
+      await c.klik("[data-pengaturan]");
+      await p.tunggu(`!!document.querySelector('dialog[open] [data-saklar-i]')`, 4000, "pengaturan lagi");
+      cek("Saklar tombol i di pengaturan mencerminkan pilihan tersimpan (mati)", (await c.ev(`document.querySelector('dialog[open] [data-saklar-i]').checked`)) === false);
+      await c.klik("dialog[open] [data-saklar-i]");
+      await c.klik('dialog[open] [data-tema-pilih="terang"]');
+      cek("Menyalakan lagi: tombol i muncul dan tema kembali Terang", (await tampilI()) > 5 && (await c.ev(`document.documentElement.dataset.tema`)) === "terang");
+      await p.tombolDialog("Selesai");
+      await p.bukaDokumen("Pendek.pdf");
+      cek("Bilah status penyunting tanpa tulisan 'Balai Besar POM di Semarang'", !/Balai Besar/.test(await c.ev(`document.querySelector('.bilah-status').textContent`)));
+      await c.ev(`window.__lunpia.tampil('beranda')`);
+    });
+
     await bagian("Tombol i", c, async () => {
       await c.ev(`window.__lunpia.tampil('beranda')`);
       cek("Tombol Panduan sudah dihapus (penjelasan ada di tombol i)", (await c.ev(`!document.querySelector('[data-panduan]')`)) === true);
@@ -560,7 +611,7 @@ async function ujiPC() {
     });
 
     cek("Tidak ada galat JavaScript (PC)", c.galat.length === 0, c.galat);
-    const konsolAneh = c.konsol.filter((x) => !/Berkas Excel lama/.test(x)); // satu-satunya galat yang memang disengaja diuji (.xls)
+    const konsolAneh = c.konsol.filter((x) => !/Berkas Excel lama|PDF ini rusak atau terpotong/.test(x)); // satu-satunya galat yang memang disengaja diuji (.xls)
     cek("Tidak ada pesan galat/peringatan di konsol selain yang disengaja (PC)", konsolAneh.length === 0, konsolAneh);
   } finally { c.tutup(); }
 }

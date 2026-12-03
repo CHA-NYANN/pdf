@@ -56,6 +56,24 @@ export function bacaTeks(bytes) {
   try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^﻿/, ""); } catch (e) { return new TextDecoder("windows-1252").decode(bytes); }
 }
 
+// Mengenali jenis berkas dari isinya (bukan dari nama): untuk pesan yang jelas bila yang dipilih ternyata bukan PDF.
+// Mengembalikan { pdf: boolean, jenis: teks pendek, saran?: teks }
+export function kenaliBerkas(bytes) {
+  const n = bytes.length;
+  if (n === 0) return { pdf: false, jenis: "kosong", saran: "Berkasnya kosong (0 byte). Bila berkas ini ada di Google Drive atau WhatsApp, unduh dulu ke HP lalu pilih lagi." };
+  const awal = String.fromCharCode(...bytes.subarray(0, Math.min(n, 1024)));
+  if (awal.includes("%PDF-")) return { pdf: true, jenis: "PDF" };
+  const b = bytes;
+  if (b[0] === 0xff && b[1] === 0xd8) return { pdf: false, jenis: "gambar JPG", saran: "Ini gambar, bukan PDF. Ubah dulu lewat kartu Berkas ke PDF." };
+  if (b[0] === 0x89 && b[1] === 0x50) return { pdf: false, jenis: "gambar PNG", saran: "Ini gambar, bukan PDF. Ubah dulu lewat kartu Berkas ke PDF." };
+  if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return { pdf: false, jenis: "gambar GIF", saran: "Ini gambar, bukan PDF. Ubah dulu lewat kartu Berkas ke PDF." };
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) return { pdf: false, jenis: "gambar WEBP", saran: "Ini gambar, bukan PDF. Ubah dulu lewat kartu Berkas ke PDF." };
+  if (b[0] === 0x50 && b[1] === 0x4b) return { pdf: false, jenis: "berkas Office/ZIP", saran: "Ini dokumen Word/Excel/PowerPoint atau arsip ZIP, bukan PDF. Simpan atau ekspor dulu sebagai PDF dari aplikasi aslinya." };
+  if (b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0) return { pdf: false, jenis: "dokumen Office lama", saran: "Ini dokumen Word/Excel lama (.doc/.xls), bukan PDF. Simpan atau ekspor dulu sebagai PDF." };
+  if (/^\s*<(!doctype|html|\?xml)/i.test(awal)) return { pdf: false, jenis: "halaman web/XML", saran: "Isinya halaman web (HTML), bukan PDF. Biasanya terjadi bila tautan unduhan gagal atau perlu login: unduh ulang PDF-nya." };
+  return { pdf: false, jenis: "bukan PDF", saran: "Isinya tidak dikenali sebagai PDF." };
+}
+
 export function namaAman(nama, akhiran) {
   let n = String(nama || "dokumen").replace(/[\\/:*?"<>|]+/g, "_").trim();
   if (!n) n = "dokumen";

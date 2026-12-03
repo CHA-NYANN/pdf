@@ -1,7 +1,7 @@
 {
   "name": "lunpia-web",
   "private": true,
-  "version": "3.1.0",
+  "version": "3.1.1",
   "description": "LUNPIA - Layanan Unit PDF Integrasi Akurat (versi web/PWA)",
   "type": "module",
   "scripts": {

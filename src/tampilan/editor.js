@@ -40,7 +40,7 @@ export function htmlEditor() {
       <button type="button" class="ikon-tombol teks-tombol" data-zoom="seratus" data-info="zoom-100" aria-label="Ukuran asli">1:1</button>
       <button type="button" class="ikon-tombol" data-zoom="geser" data-info="zoom-geser" aria-label="Alat geser" aria-pressed="false">${ikon("tangan")}</button>
     </div>
-    <footer class="bilah-status"><span class="status-kiri"></span><span class="status-kanan">Balai Besar POM di Semarang</span></footer>
+    <footer class="bilah-status"><span class="status-kiri"></span></footer>
   </div>`;
 }
 

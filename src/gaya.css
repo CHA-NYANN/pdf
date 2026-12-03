@@ -727,3 +727,24 @@ details.menu .ikon { width: 14px; height: 14px; }
   .nav-bawah button.aktif { background: var(--primer-muda); color: var(--primer); }
   .kaki-aplikasi { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
 }
+
+/* ---------- Pengaturan (ikon roda gigi di pojok kanan atas) ---------- */
+.ikon-tombol.pengaturan { width: 44px; height: 44px; border: 1px solid var(--garis); background: var(--kartu); color: var(--teks); border-radius: 12px; }
+.ikon-tombol.pengaturan:hover { background: var(--primer-muda); color: var(--primer); }
+.ikon-tombol.pengaturan .ikon { width: 24px; height: 24px; }
+.pengaturan-bagian + .pengaturan-bagian { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--garis); }
+.pengaturan-bagian h3 { margin: 0 0 8px; font-size: 14px; color: var(--redup); text-transform: uppercase; letter-spacing: .06em; }
+.pengaturan-baris { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 0; cursor: default; }
+.pengaturan-label { display: flex; flex-direction: column; font-weight: 600; }
+.pengaturan-label small { font-weight: 400; color: var(--redup); font-size: 12.5px; }
+.saklar { appearance: none; -webkit-appearance: none; flex: none; position: relative; width: 46px; height: 26px; margin: 0; border-radius: 999px; background: #b9b2cc; cursor: pointer; transition: background .15s; }
+.saklar::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.saklar:checked { background: var(--primer); }
+.saklar:checked::after { transform: translateX(20px); }
+.dialog .pasang-tombol { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }
+.dialog .pasang-tombol .tombol { justify-content: center; width: 100%; }
+.kaki-aplikasi { padding: 16px 16px 20px; }
+.kaki-versi { font-size: 13px; color: var(--redup); }
+/* tombol "i" disembunyikan atas pilihan pengguna */
+[data-tombol-i="sembunyi"] .info-btn { display: none !important; }
+

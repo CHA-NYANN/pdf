@@ -523,7 +523,9 @@ async function ujiHP() {
     await c.foto("tes/foto/e2e-hp-ttd.png");
 
     const layar = await p.terlihat();
+    await tidur(400); // beri jeda setelah gerakan geser: ketukan yang langsung menyusul kadang tertelan emulasi sentuh
     await ketuk('[data-aksi="simpan"]');
+    if (!(await c.ev(`!!document.querySelector('dialog[open]')`))) await ketuk('[data-aksi="simpan"]');
     await p.tombolDialog("Simpan");
     const fHasil = await tungguUnduhan(/_sign\.pdf$/);
     const hasil = await bacaHasil(fs.readFileSync(fHasil));
