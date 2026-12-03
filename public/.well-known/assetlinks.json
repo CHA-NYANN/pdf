@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.bbpomsemarang.lunpia",
+      "sha256_cert_fingerprints": ["5D:8F:55:8B:C0:38:0C:8A:AA:0E:6D:57:7E:51:17:EB:86:69:04:71:CD:AE:0B:01:93:91:98:37:F0:4B:3F:BE"]
+    }
+  }
+]
