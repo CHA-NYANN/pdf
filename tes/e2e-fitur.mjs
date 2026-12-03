@@ -97,6 +97,7 @@ async function ujiPC() {
       cek("Chip kategori menggulir ke QR Code", (await c.ev(`document.getElementById('kat-qr').getBoundingClientRect().top`)) < 400);
       await c.ev(`document.getElementById('beranda').scrollTop = 0`);
       await c.foto("tes/foto/e2e-fitur-beranda.png");
+      cek("Hanya satu bilah gulir di Beranda (halaman tidak ikut menggulir)", (await c.ev(`document.documentElement.scrollHeight <= document.documentElement.clientHeight`)) === true, await c.ev(`document.documentElement.scrollHeight+'/'+document.documentElement.clientHeight`));
     });
 
     await bagian("Berkas ke PDF (gambar + teks)", c, async () => {

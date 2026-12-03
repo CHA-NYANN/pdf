@@ -21,7 +21,8 @@
 html, body { height: 100%; margin: 0; }
 body { font-family: var(--huruf); font-size: 15px; color: var(--teks); background: var(--latar); -webkit-tap-highlight-color: transparent; }
 #app { height: 100%; }
-.tampilan { height: 100%; }
+/* position: relative supaya elemen absolut di dalamnya (mis. teks khusus pembaca layar .sr) terpotong oleh gulir tampilan, bukan membuat gulir halaman kedua */
+.tampilan { height: 100%; position: relative; }
 [hidden] { display: none !important; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
