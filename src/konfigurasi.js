@@ -7,6 +7,6 @@ export const INSTANSI = "Balai Besar POM di Semarang";
 // - Alamat luar (mis. GitHub Releases, untuk pemasang Windows yang ±115 MB): langsung dibuka.
 // - Kosong (""): tombolnya menjelaskan bahwa pemasang belum tersedia.
 export const UNDUHAN = {
-  windows: "",
+  windows: "https://github.com/CHA-NYANN/pdf/releases/latest/download/LUNPIA-Setup-Windows.exe",
   android: "/unduh/LUNPIA-Android.apk",
 };
