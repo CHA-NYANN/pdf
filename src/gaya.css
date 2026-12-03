@@ -703,3 +703,15 @@ details.menu .ikon { width: 14px; height: 14px; }
   .sambutan::before, .sambutan::after { display: none; }
 }
 
+/* ---------- Pasang aplikasi di footer ---------- */
+.kaki-aplikasi { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 16px 20px; }
+.kaki-aplikasi .pasang { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; margin: 0; padding: 0; border: 0; background: none; }
+.pasang-judul { font-weight: 650; color: var(--teks); }
+.kaki-aplikasi .pasang-tombol { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.kaki-aplikasi .pasang-tombol .tombol { width: auto; }
+.kaki-versi { font-size: 13px; color: var(--redup); }
+@media (max-width: 600px) {
+  .kaki-aplikasi .pasang { flex-direction: column; gap: 8px; }
+  .kaki-aplikasi .pasang-tombol { display: flex; width: 100%; }
+  .kaki-aplikasi .pasang-tombol .tombol { flex: 1 1 auto; justify-content: center; padding-inline: 10px; }
+}

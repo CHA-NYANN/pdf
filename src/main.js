@@ -99,15 +99,18 @@ class Aplikasi {
         <section class="kategori" id="kat-terbaru"><div class="judul-baris"><h2 data-info="berkas-terbaru">Berkas Terbaru</h2>
             <button type="button" class="tombol kecil hantu" data-hapus-terbaru data-info="hapus-terbaru">${ikon("hapus")}<span>Hapus daftar</span></button></div>
           <div class="tabel-wadah"><table class="tabel-terbaru"><thead><tr><th>Nama berkas</th><th>Dibuka</th><th>Ukuran</th><th><span class="sr">Aksi</span></th></tr></thead><tbody><tr><td colspan="4" class="bantu">Memuat…</td></tr></tbody></table></div></section>
-        <section class="pasang"${window.lunpiaDesktop ? " hidden" : ""}><h2>Pasang Aplikasi</h2>
-          <p class="bantu">Pasang LUNPIA supaya bisa dibuka dari ikon di layar dan tetap berjalan tanpa internet.</p>
-          <div class="pasang-tombol">
-            <button type="button" class="tombol besar utama" data-pasang="peramban" data-info="pasang-chrome">${ikon("peramban")}<span>Pasang dari Chrome / Edge</span></button>
-            <button type="button" class="tombol besar" data-pasang="windows" data-info="unduh-windows">${ikon("monitor")}<span>Unduh untuk Windows</span></button>
-            <button type="button" class="tombol besar" data-pasang="android" data-info="unduh-android">${ikon("hp")}<span>Unduh untuk Android</span></button>
-          </div></section>
       </main>
-      <footer class="kaki-aplikasi">LUNPIA v${VERSI} · ${INSTANSI}</footer>`;
+      <footer class="kaki-aplikasi">
+        <div class="pasang"${window.lunpiaDesktop ? " hidden" : ""}>
+          <span class="pasang-judul">Pasang LUNPIA:</span>
+          <div class="pasang-tombol">
+            <button type="button" class="tombol kecil utama" data-pasang="peramban" data-info="pasang-chrome">${ikon("peramban")}<span>Dari Chrome / Edge</span></button>
+            <button type="button" class="tombol kecil" data-pasang="windows" data-info="unduh-windows">${ikon("monitor")}<span>Windows</span></button>
+            <button type="button" class="tombol kecil" data-pasang="android" data-info="unduh-android">${ikon("hp")}<span>Android</span></button>
+          </div>
+        </div>
+        <div class="kaki-versi">LUNPIA v${VERSI} · ${INSTANSI}</div>
+      </footer>`;
     pasangTema(el);
     el.addEventListener("click", (e) => {
       const k = e.target.closest("[data-aksi-cepat]");

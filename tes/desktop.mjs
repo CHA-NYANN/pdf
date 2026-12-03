@@ -31,7 +31,7 @@ try {
   cek("Aplikasi dimuat dari dalam paket (lunpia://)", await tunggu(`location.href.startsWith('lunpia://app/') && !!window.__lunpia`));
   cek("PDF dari argumen (Buka dengan LUNPIA) langsung terbuka", await tunggu(`!!window.__lunpia.dok && window.__lunpia.dok.nama==='Contoh Desktop.pdf' && window.__lunpia.dok.jumlah===6`));
   cek("Halaman tergambar (pdf.js worker jalan di lunpia://)", await tunggu(`document.querySelectorAll('.lembar.siap').length>=1`));
-  cek("Bagian 'Pasang Aplikasi' disembunyikan", await c.ev(`document.querySelector('section.pasang').hidden`));
+  cek("Bagian 'Pasang Aplikasi' disembunyikan", await c.ev(`document.querySelector('.pasang').hidden`));
   cek("Tanpa service worker", (await c.ev(`!(navigator.serviceWorker && navigator.serviceWorker.controller)`)) === true);
 
   // simpan lewat jalur unduhan (pemilih simpan Windows tidak bisa diklik otomatis)
