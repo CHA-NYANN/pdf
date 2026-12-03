@@ -1,5 +1,6 @@
 // LUNPIA - Layanan Unit PDF Integrasi Akurat. Pengendali aplikasi: Beranda, membuka berkas, dan menghubungkan fitur.
 import "./gaya.css";
+import { pasangTema } from "./ui/tema.js";
 import { registerSW } from "virtual:pwa-register";
 import { ikon } from "./ui/ikon.js";
 import { mulaiInfo, semuaInfo } from "./ui/info.js";
@@ -73,15 +74,25 @@ class Aplikasi {
   gambarBeranda() {
     const el = document.getElementById("beranda");
     const kategori = KATEGORI.map(([id, judul, ik, aksi]) => `<section class="kategori" id="kat-${id}"><h2>${ikon(ik)}<span>${judul}</span></h2>
-        <div class="kisi-aksi">${aksi.map(([a, ikn, j, s]) => `<button type="button" class="kartu-aksi" data-aksi-cepat="${a}" data-info="aksi-${a}" data-info-blok="1">
+        <div class="kisi-aksi">${aksi.filter(([a]) => a !== "buka").map(([a, ikn, j, s]) => `<button type="button" class="kartu-aksi" data-aksi-cepat="${a}" data-info="aksi-${a}" data-info-blok="1">
           <span class="kartu-ikon">${ikon(ikn)}</span><span class="kartu-teks"><strong>${j}</strong><small>${s}</small></span></button>`).join("")}</div></section>`).join("");
     el.innerHTML = `<header class="kepala-aplikasi">
-        <div class="merek"><img src="/ikon/ikon-192.png" alt="" width="40" height="40"><div><strong>LUNPIA</strong><span>Layanan Unit PDF Integrasi Akurat</span></div></div>
-        <button type="button" class="tombol hantu" data-panduan data-info="panduan">${ikon("bantuan")}<span>Panduan</span></button>
+        <div class="merek"><img src="/ikon/logo-lunpia.svg" alt="" width="40" height="40"><div><strong>LUNPIA</strong><span>Layanan Unit PDF Integrasi Akurat</span></div></div>
+        <div class="kepala-aksi">
+          <div class="pilih-tema" role="group" aria-label="Tema tampilan">
+            <button type="button" data-tema-pilih="terang" aria-pressed="true">Terang</button>
+            <button type="button" data-tema-pilih="gelap" aria-pressed="false">Gelap</button>
+          </div>
+          <button type="button" class="tombol hantu" data-panduan data-info="panduan" aria-label="Panduan">${ikon("bantuan")}<span>Panduan</span></button>
+        </div>
       </header>
       <main class="beranda">
         <section class="lanjut" hidden></section>
-        <section class="sambutan"><h1>Selamat datang di LUNPIA</h1><p>Apa yang ingin Anda kerjakan dengan dokumen hari ini? Semua berkas diproses di perangkat ini, tidak dikirim ke mana pun.</p></section>
+        <section class="sambutan">
+          <h1>Buka PDF Anda</h1>
+          <p>Lihat atau sunting PDF. Semua berkas diproses di perangkat Anda.</p>
+          <button type="button" class="tombol utama" data-aksi-cepat="buka" data-info="aksi-buka">${ikon("buka")}<span>Pilih berkas</span></button>
+        </section>
         <nav class="kategori-nav" aria-label="Kategori alat">${KATEGORI.map(([id, judul]) => `<button type="button" class="chip" data-ke="kat-${id}">${judul}</button>`).join("")}<button type="button" class="chip" data-ke="kat-terbaru">Berkas Terbaru</button></nav>
         ${kategori}
         <p class="bantu seret">Atau seret berkas ke jendela ini: PDF untuk disunting, gambar/teks menjadi PDF, SQL/Excel untuk Ekstraksi Data.</p>
@@ -97,6 +108,7 @@ class Aplikasi {
           </div></section>
       </main>
       <footer class="kaki-aplikasi">LUNPIA v${VERSI} · ${INSTANSI}</footer>`;
+    pasangTema(el);
     el.addEventListener("click", (e) => {
       const k = e.target.closest("[data-aksi-cepat]");
       if (k) return this.aksiCepat(k.dataset.aksiCepat);

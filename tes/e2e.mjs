@@ -182,7 +182,7 @@ async function ujiPC() {
   try {
     await c.kirim("Page.addScriptToEvaluateOnNewDocument", { source: SUNTIK_PC });
     await c.buka(URL_APP, 2500);
-    cek("Beranda tampil dengan 14 kartu aksi dalam 4 kategori", (await c.ev(`document.querySelectorAll('.kartu-aksi').length`)) === 14 && (await c.ev(`document.querySelectorAll('.kategori h2').length`)) === 5);
+    cek("Beranda tampil dengan 13 kartu aksi + tombol Buka di sampul", (await c.ev(`document.querySelectorAll('.kartu-aksi').length`)) === 13 && (await c.ev(`document.querySelectorAll('.kategori h2').length`)) === 5);
 
     // --- Buka PDF dari kartu Beranda
     await p.antre("CP_26.105.101.01.01.0072 Contoh.pdf");

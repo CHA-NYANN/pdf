@@ -91,7 +91,7 @@ async function ujiPC() {
     await c.buka(URL_APP, 2500);
 
     await bagian("Beranda", c, async () => {
-      cek("Beranda: 5 kategori, 14 kartu, chip kategori untuk lompat", (await c.ev(`document.querySelectorAll('.kategori').length`)) === 5 && (await c.ev(`document.querySelectorAll('.kartu-aksi').length`)) === 14 && (await c.ev(`document.querySelectorAll('.kategori-nav .chip').length`)) === 5);
+      cek("Beranda: 5 kategori, 13 kartu, chip kategori untuk lompat", (await c.ev(`document.querySelectorAll('.kategori').length`)) === 5 && (await c.ev(`document.querySelectorAll('.kartu-aksi').length`)) === 13 && (await c.ev(`document.querySelectorAll('.kategori-nav .chip').length`)) === 5);
       await c.klik('[data-ke="kat-qr"]');
       await tidur(500);
       cek("Chip kategori menggulir ke QR Code", (await c.ev(`document.getElementById('kat-qr').getBoundingClientRect().top`)) < 400);
