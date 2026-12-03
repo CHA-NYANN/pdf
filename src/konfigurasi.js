@@ -8,5 +8,5 @@ export const INSTANSI = "Balai Besar POM di Semarang";
 // - Kosong (""): tombolnya menjelaskan bahwa pemasang belum tersedia.
 export const UNDUHAN = {
   windows: "https://github.com/CHA-NYANN/pdf/releases/latest/download/LUNPIA-Setup-Windows.exe",
-  android: "/unduh/LUNPIA-Android.apk",
+  android: "https://github.com/CHA-NYANN/pdf/releases/latest/download/LUNPIA-Android.apk",
 };
