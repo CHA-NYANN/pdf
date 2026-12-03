@@ -156,7 +156,7 @@ function tambahHalamanTeks(d, font, teks) {
   for (const paragraf of aman.split("\n")) {
     if (paragraf === "") { baris.push(""); continue; }
     let sekarang = "";
-    for (const kata of paragraf.split(/(?<= )/)) { // pecah di spasi, spasi tetap menempel di kata sebelumnya
+    for (const kata of paragraf.match(/\S+\s*|\s+/g) || []) { // pecah per kata; spasi menempel di kata sebelumnya (tanpa lookbehind: iOS lama tidak mengenalnya)
       const coba = sekarang + kata;
       if (font.widthOfTextAtSize(coba.trimEnd(), ukuran) <= lebarMaks) { sekarang = coba; continue; }
       if (sekarang) baris.push(sekarang.trimEnd());

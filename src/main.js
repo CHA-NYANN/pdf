@@ -10,6 +10,7 @@ import { bacaKeywords } from "./inti/riwayat.js";
 import { bukaPdf, infoHalaman, bacaIzin, bacaKataKunci, SandiDiperlukan } from "./layanan/pdfjs.js";
 import { pilihBerkas, daftarTerbaru, catatTerbaru, hapusTerbaru, bukaTerbaru, ukuranTeks, kenaliBerkas } from "./layanan/berkas.js";
 import { jenisGambar } from "./layanan/gambar.js";
+import { buatQrPng } from "./layanan/qr.js";
 import { Editor, htmlEditor } from "./tampilan/editor.js";
 import { Fitur } from "./tampilan/fitur.js";
 import { Alat } from "./tampilan/alat.js";
@@ -91,6 +92,7 @@ class Aplikasi {
           <button type="button" class="tombol utama" data-pasang="peramban">${ikon("peramban")}<span>Dari Chrome / Edge</span></button>
           <button type="button" class="tombol" data-pasang="windows">${ikon("monitor")}<span>Unduh untuk Windows</span></button>
           <button type="button" class="tombol" data-pasang="android">${ikon("hp")}<span>Unduh untuk Android</span></button>
+          <button type="button" class="tombol" data-pasang="iphone">${ikon("hp")}<span>Unduh untuk iPhone</span></button>
         </div></section>`}`;
     pasangTema(isi);
     isi.querySelector("[data-saklar-i]").addEventListener("change", (e) => this.aturTombolI(!e.target.checked));
@@ -363,7 +365,29 @@ class Aplikasi {
     if (!b) return;
     if (this.terpasang()) { b.disabled = true; b.querySelector("span").textContent = "Sudah terpasang"; }
   }
+  // iPhone tidak punya berkas pemasang: "unduh" di sini adalah petunjuk menambahkan LUNPIA ke Layar Utama lewat Safari.
+  // Dari perangkat lain (PC/Android) ditampilkan juga QR Code alamat situs untuk dipindai dengan kamera iPhone.
+  async petunjukIphone() {
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const alamat = location.origin + "/";
+    let qr = null;
+    if (!ios) { try { qr = await buatQrPng(alamat, { logo: true }); } catch (e) { /* QR hanya pelengkap */ } }
+    const isi = document.createElement("div");
+    isi.innerHTML = `<p>Di iPhone, LUNPIA tidak diunduh dari App Store. Cukup <strong>tambahkan ke Layar Utama</strong>: ikonnya muncul seperti aplikasi biasa, terbuka layar penuh, dan tetap bisa dipakai tanpa internet. Gratis.</p>
+      <ol class="langkah-pasang">
+        <li>Buka <strong>${esc(alamat.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</strong> di <strong>Safari</strong>${ios ? "" : " pada iPhone"}.</li>
+        <li>Ketuk tombol <strong>Bagikan</strong> (kotak dengan panah ke atas) di bagian bawah layar.</li>
+        <li>Gulir ke bawah, pilih <strong>Tambah ke Layar Utama</strong>.</li>
+        <li>Ketuk <strong>Tambah</strong> di pojok kanan atas.</li>
+      </ol>
+      <p class="bantu">Memakai Chrome di iPhone? Langkahnya sama lewat menu Bagikan. Hasil simpan masuk ke aplikasi <strong>Berkas</strong> (folder Unduhan).</p>
+      ${qr ? `<div class="qr-iphone"><img src="${qr.url}" alt="QR Code alamat LUNPIA"><span>Pindai dengan kamera iPhone untuk membuka alamat ini di Safari.</span></div>` : ""}`;
+    await bukaDialog({ judul: "Pasang di iPhone", isi, tombol: [{ teks: "Mengerti", jenis: "utama", nilai: true }] });
+    if (qr) URL.revokeObjectURL(qr.url);
+  }
+
   async pasangAplikasi(jenis) {
+    if (jenis === "iphone") return this.petunjukIphone();
     if (jenis === "peramban") {
       if (this.promptPasang) {
         this.promptPasang.prompt();

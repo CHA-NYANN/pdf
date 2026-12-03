@@ -748,3 +748,10 @@ details.menu .ikon { width: 14px; height: 14px; }
 /* tombol "i" disembunyikan atas pilihan pengguna */
 [data-tombol-i="sembunyi"] .info-btn { display: none !important; }
 
+/* ---------- Petunjuk pasang di iPhone ---------- */
+.langkah-pasang { margin: 10px 0 12px; padding-left: 22px; }
+.langkah-pasang li { margin: 6px 0; }
+.qr-iphone { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 12px; border: 1px solid var(--garis); border-radius: 12px; }
+.qr-iphone img { width: 112px; height: 112px; flex: none; border-radius: 6px; image-rendering: pixelated; background: #fff; }
+.qr-iphone span { color: var(--redup); font-size: 13.5px; }
+

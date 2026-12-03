@@ -579,7 +579,11 @@ async function ujiPC() {
       await c.klik("[data-pengaturan]");
       await p.tunggu(`!!document.querySelector('dialog[open] .pengaturan-bagian')`, 4000, "dialog pengaturan");
       await c.foto("tes/foto/e2e-fitur-pengaturan.png");
-      cek("Pengaturan memuat tombol pasang: Chrome/Edge, Windows, Android", (await c.ev(`[...document.querySelectorAll('dialog[open] [data-pasang]')].map(b=>b.dataset.pasang).join()`)) === "peramban,windows,android");
+      cek("Pengaturan memuat tombol pasang: Chrome/Edge, Windows, Android", (await c.ev(`[...document.querySelectorAll('dialog[open] [data-pasang]')].map(b=>b.dataset.pasang).join()`)) === "peramban,windows,android,iphone");
+      await c.klik('dialog[open] [data-pasang="iphone"]');
+      await p.tunggu(`!!document.querySelector('.qr-iphone img')`, 6000, "petunjuk iPhone");
+      cek("Unduh untuk iPhone = petunjuk Tambah ke Layar Utama + QR alamat situs (dari PC)", /Layar Utama/.test(await c.ev(`[...document.querySelectorAll('dialog[open]')].pop().textContent`)));
+      await p.tombolDialog("Mengerti");
       await c.klik('dialog[open] [data-tema-pilih="gelap"]');
       cek("Tema Gelap dipasang dari pengaturan", (await c.ev(`document.documentElement.dataset.tema`)) === "gelap");
       const tampilI = () => c.ev(`[...document.querySelectorAll('.info-btn')].filter(b=>b.getClientRects().length>0).length`);

@@ -1,0 +1,7 @@
+{
+  "name": "lunpia-uji-webkit",
+  "private": true,
+  "type": "module",
+  "description": "Uji di mesin WebKit (inti Safari) dengan emulasi iPhone. Dipisah dari proyek utama agar tidak menambah dependensi aplikasi.",
+  "devDependencies": { "playwright": "1.56.0" }
+}
