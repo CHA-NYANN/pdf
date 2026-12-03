@@ -2,7 +2,7 @@
 
 Pengganti LUNPIA 2.2.4 (aplikasi Windows lama) dalam bentuk web/PWA. Semua berkas diproses di perangkat pengguna; tidak ada yang dikirim ke server.
 
-Fitur: buka, putar, pisah, gabung, nomor halaman, tanda tangan (manual dan otomatis), teks, gambar, gambar ke PDF, password, kunci, berkas terbaru, urungkan/ulangi. Setiap tombol punya tombol **i** berisi penjelasan (teksnya di `src/ui/info.js`).
+Fitur: buka, putar, pisah, gabung, hapus/pindah halaman, nomor halaman (angka/romawi/huruf), tanda tangan (manual dan otomatis), teks, gambar, berkas ke PDF, password, kunci, kompres, simpan sebagai PDF/JPG/PNG, QR Code (buat dan pindai), Ekstraksi Data (SQL/Excel), riwayat perubahan, izin berkas, berkas terbaru, urungkan/ulangi. Daftar lengkap dan perbaikannya: `PARITAS.md`. Setiap tombol punya tombol **i** berisi penjelasan (teksnya di `src/ui/info.js`).
 
 ## Menjalankan
 
@@ -17,7 +17,10 @@ npx vite preview --port 4173
 
 ```
 npm run tes        # inti PDF (pdf.js + Poppler pdfinfo bila terpasang)
+node tes/data.test.mjs     # Ekstraksi Data (SQL, Excel; dicek silang dengan openpyxl)
+node tes/fitur.test.mjs    # nomor bergaya, riwayat, teks ke PDF, prediktor gambar
 npm run tes:e2e    # Chrome sungguhan, mode PC dan HP (butuh preview di port 4173)
+node tes/e2e-fitur.mjs     # fitur tambahan di Chrome sungguhan (butuh Python, PIL, Poppler, ffmpeg)
 node tes/desktop.mjs                                   # aplikasi Windows dari folder desktop/
 LUNPIA_EXE=rilis/win-unpacked/LUNPIA.exe node tes/desktop.mjs   # hasil kemasan
 ```

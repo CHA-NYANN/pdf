@@ -2,6 +2,11 @@
 // dan (bila diminta) password atau kunci izin. Berjalan sepenuhnya di perangkat pengguna.
 import { PDFDocument, StandardFonts, rgb, degrees } from "@cantoo/pdf-lib";
 import { kotakKeGambar, keRuangPdf, ukuranTampil, normalSudut } from "./geometri.js";
+import { entriBaru, tulisKeywords } from "./riwayat.js";
+
+// Izin penuh untuk PDF berkata sandi: sandi hanya mengatur siapa yang boleh MEMBUKA. (pdf-lib melarang semua tindakan bila izin
+// tidak disebut, sehingga berkas bersandi tidak bisa dicetak atau disalin.)
+export const IZIN_PENUH = Object.freeze({ printing: "highResolution", modifying: true, copying: true, annotating: true, fillingForms: true, contentAccessibility: true, documentAssembly: true });
 
 export const MARGIN_NOMOR = 24; // poin dari tepi halaman
 // Jarak garis dasar teks dari atas kotaknya, dalam kelipatan ukuran huruf. Sama dengan tampilan layar (line-height 1.25,
@@ -55,6 +60,17 @@ export async function buatPdf(dok, opsi) {
   keluar.setProducer("LUNPIA - Layanan Unit PDF Integrasi Akurat");
   keluar.setCreator("LUNPIA");
   if (opsi.judul) keluar.setTitle(opsi.judul);
+  keluar.setModificationDate(new Date());
+  // Riwayat perubahan ditanam di Keywords (format LUNPIA 2.x). opsi.catatan = baris tambahan khusus berkas ini
+  // (mis. "Password Protection"); opsi.petugas mengisi baris yang belum punya nama.
+  const petugas = opsi.petugas || dok.petugas || "Pengguna";
+  if (dok.catatRiwayat) {
+    let log = dok.log.slice();
+    if (opsi.catatan) log.unshift(entriBaru(opsi.catatan.aksi, opsi.catatan.detail, null));
+    log = log.map((e) => Object.assign({}, e, { user: e.user || petugas }));
+    const kata = tulisKeywords(dok.kataKunci, log);
+    if (kata) keluar.setKeywords([kata]);
+  } else if (dok.kataKunci) keluar.setKeywords([dok.kataKunci]);
 
   // 1. Salin halaman per sumber dalam satu panggilan supaya sumber daya bersama (huruf, gambar) tidak tergandakan
   const dokSumber = new Map();
@@ -131,12 +147,52 @@ export async function buatPdf(dok, opsi) {
   return { bytes, hurufDiganti };
 }
 
-// Gambar (PNG/JPEG) -> PDF satu halaman per gambar. Halaman A4 tegak/mendatar mengikuti bentuk gambar, gambar
-// diletakkan di tengah dengan tepi 20 poin tanpa merusak perbandingan (LUNPIA lama meregangkannya sepenuh halaman).
-export async function pdfDariGambar(daftar) {
+// Teks biasa -> halaman A4 (Helvetica 11 pt, tepi 2 cm). Baris panjang dilipat per kata dan teks yang panjang
+// bersambung ke halaman berikutnya (LUNPIA 2.x memotong teks yang melebihi satu halaman).
+function tambahHalamanTeks(d, font, teks) {
+  const W = 595, H = 842, M = 56, ukuran = 11, tinggiBaris = 14.5, lebarMaks = W - 2 * M;
+  const aman = amankanTeks(font, String(teks).replace(/\r\n?/g, "\n").replace(/\t/g, "    ")).teks;
+  const baris = [];
+  for (const paragraf of aman.split("\n")) {
+    if (paragraf === "") { baris.push(""); continue; }
+    let sekarang = "";
+    for (const kata of paragraf.split(/(?<= )/)) { // pecah di spasi, spasi tetap menempel di kata sebelumnya
+      const coba = sekarang + kata;
+      if (font.widthOfTextAtSize(coba.trimEnd(), ukuran) <= lebarMaks) { sekarang = coba; continue; }
+      if (sekarang) baris.push(sekarang.trimEnd());
+      let sisa = kata;
+      while (font.widthOfTextAtSize(sisa.trimEnd(), ukuran) > lebarMaks) { // kata lebih panjang dari satu baris
+        let n = sisa.length;
+        while (n > 1 && font.widthOfTextAtSize(sisa.slice(0, n), ukuran) > lebarMaks) n--;
+        baris.push(sisa.slice(0, n));
+        sisa = sisa.slice(n);
+      }
+      sekarang = sisa;
+    }
+    baris.push(sekarang.trimEnd());
+  }
+  let hal = d.addPage([W, H]);
+  let y = H - M - ukuran;
+  for (const b of baris) {
+    if (y < M) { hal = d.addPage([W, H]); y = H - M - ukuran; }
+    if (b) hal.drawText(b, { x: M, y, size: ukuran, font, color: rgb(0, 0, 0) });
+    y -= tinggiBaris;
+  }
+}
+
+// Berkas campuran -> PDF, satu halaman per gambar dan satu atau lebih halaman per berkas teks.
+// daftar: [{ jenis: "jpg"|"png", bytes } | { jenis: "txt", teks }]
+// Gambar diletakkan di tengah halaman A4 (tegak/mendatar mengikuti bentuk gambar), tepi 20 poin, tanpa meregang.
+export async function pdfDariBerkas(daftar) {
   const d = await PDFDocument.create();
   d.setProducer("LUNPIA - Layanan Unit PDF Integrasi Akurat");
+  let font = null;
   for (const g of daftar) {
+    if (g.jenis === "txt") {
+      font = font || (await d.embedFont(StandardFonts.Helvetica));
+      tambahHalamanTeks(d, font, g.teks || "");
+      continue;
+    }
     const img = g.jenis === "jpg" ? await d.embedJpg(g.bytes) : await d.embedPng(g.bytes);
     const mendatar = img.width > img.height;
     const [W, H] = mendatar ? [842, 595] : [595, 842];
@@ -148,3 +204,4 @@ export async function pdfDariGambar(daftar) {
   }
   return d.save();
 }
+export const pdfDariGambar = pdfDariBerkas;

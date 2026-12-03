@@ -13,7 +13,51 @@ export function muatGambar(bytes, tipe) {
 export function jenisGambar(bytes) {
   if (bytes[0] === 0x89 && bytes[1] === 0x50) return "png";
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return "jpg";
+  if (bytes[0] === 0x42 && bytes[1] === 0x4d) return "bmp";
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return "gif";
+  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return "webp";
   return null;
+}
+
+// Arah putar JPEG dari data EXIF (1 = normal). Foto dari HP sering tersimpan "miring" dengan keterangan arah di EXIF.
+export function orientasiExif(b) {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return 1;
+  let i = 2;
+  while (i + 4 < b.length) {
+    if (b[i] !== 0xff) return 1;
+    const m = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+    if (m === 0xe1 && b[i + 4] === 0x45 && b[i + 5] === 0x78 && b[i + 6] === 0x69 && b[i + 7] === 0x66) {
+      const t = i + 10; // awal TIFF
+      const le = b[t] === 0x49;
+      const u16 = (o) => (le ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
+      const u32 = (o) => (le ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16) | (b[t + o + 3] << 24)) >>> 0 : ((b[t + o] << 24) | (b[t + o + 1] << 16) | (b[t + o + 2] << 8) | b[t + o + 3]) >>> 0);
+      const ifd = u32(4);
+      const n = u16(ifd);
+      for (let k = 0; k < n; k++) { const e = ifd + 2 + k * 12; if (u16(e) === 0x0112) { const v = u16(e + 8); return v >= 1 && v <= 8 ? v : 1; } }
+      return 1;
+    }
+    if (m === 0xda) return 1; // awal data gambar: tidak ada EXIF
+    i += 2 + len;
+  }
+  return 1;
+}
+
+// Menyiapkan gambar untuk dimasukkan ke PDF: hanya PNG dan JPEG yang bisa ditanam langsung. WEBP, BMP, GIF, serta JPEG
+// yang arahnya diatur lewat EXIF diubah dulu lewat kanvas peramban. Mengembalikan { jenis: "png"|"jpg", bytes }.
+export async function siapkanGambarPdf(bytes) {
+  const jenis = jenisGambar(bytes);
+  if (!jenis) throw new Error("Berkas bukan gambar yang dikenal (JPG, PNG, WEBP, BMP, GIF).");
+  if (jenis === "png" || (jenis === "jpg" && orientasiExif(bytes) === 1)) return { jenis, bytes };
+  const mime = { jpg: "image/jpeg", bmp: "image/bmp", gif: "image/gif", webp: "image/webp" }[jenis];
+  const bmp = await createImageBitmap(new Blob([bytes], { type: mime }), { imageOrientation: "from-image" }); // menerapkan arah EXIF
+  const k = document.createElement("canvas");
+  k.width = bmp.width; k.height = bmp.height;
+  const ctx = k.getContext("2d");
+  ctx.drawImage(bmp, 0, 0);
+  bmp.close && bmp.close();
+  const pakaiJpg = jenis === "jpg";
+  const blob = await new Promise((ok) => k.toBlob(ok, pakaiJpg ? "image/jpeg" : "image/png", 0.92));
+  return { jenis: pakaiJpg ? "jpg" : "png", bytes: new Uint8Array(await blob.arrayBuffer()) };
 }
 
 // Menghasilkan PNG dari gambar: dikecilkan bila terlalu besar (maks. sisi 1600 px), opsional latar terang dibuat

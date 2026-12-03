@@ -40,6 +40,39 @@ export async function infoHalaman(pdf, kemajuan) {
   return info;
 }
 
+// Izin pada PDF yang dikunci pemiliknya. null = tanpa pembatasan. Kunci sama dengan LUNPIA 2.x ("editing" = ubah isi).
+export const LABEL_IZIN = [
+  ["printing", "Mencetak"], ["editing", "Mengubah isi"], ["copying", "Menyalin isi"], ["copying_accessibility", "Menyalin untuk aksesibilitas"],
+  ["commenting", "Komentar dan anotasi"], ["filling_forms", "Mengisi formulir"], ["signing", "Menandatangani"],
+];
+export async function bacaIzin(pdf) {
+  const p = await pdf.getPermissions();
+  if (!p) return null;
+  const F = pdfjsLib.PermissionFlag;
+  const ada = (f) => p.includes(f);
+  const izin = { printing: ada(F.PRINT), editing: ada(F.MODIFY_CONTENTS), copying: ada(F.COPY), copying_accessibility: ada(F.COPY_FOR_ACCESSIBILITY), commenting: ada(F.MODIFY_ANNOTATIONS), filling_forms: ada(F.FILL_INTERACTIVE_FORMS), signing: ada(F.MODIFY_CONTENTS) };
+  return Object.values(izin).every(Boolean) ? null : izin;
+}
+// Kolom Keywords (tempat riwayat perubahan LUNPIA disimpan)
+export async function bacaKataKunci(pdf) {
+  try { const m = await pdf.getMetadata(); return (m && m.info && m.info.Keywords) || ""; } catch (e) { return ""; }
+}
+
+// Menggambar satu halaman ke Blob gambar (untuk "Simpan sebagai JPG/PNG"). Sisi terpanjang dibatasi supaya memori aman.
+export async function halamanKeBlob(halamanPdf, { skala = 3, format = "png", kualitas = 0.92 } = {}) {
+  const dasar = halamanPdf.getViewport({ scale: 1 });
+  const s = Math.min(skala, 8000 / Math.max(dasar.width, dasar.height));
+  const vp = halamanPdf.getViewport({ scale: s });
+  const k = document.createElement("canvas");
+  k.width = Math.floor(vp.width); k.height = Math.floor(vp.height);
+  const ctx = k.getContext("2d", { alpha: false });
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, k.width, k.height);
+  await halamanPdf.render({ canvasContext: ctx, viewport: vp }).promise;
+  const blob = await new Promise((ok) => k.toBlob(ok, format === "png" ? "image/png" : "image/jpeg", kualitas));
+  k.width = 1; k.height = 1;
+  return blob;
+}
+
 // Menggambar satu halaman ke kanvas. skala = piksel CSS per poin. Mengembalikan tugas yang bisa dibatalkan.
 export function gambarHalaman(halamanPdf, kanvas, skala, sudut) {
   const rasio = Math.min(window.devicePixelRatio || 1, 2.5);

@@ -9,12 +9,20 @@ const bisaFolder = typeof window !== "undefined" && "showDirectoryPicker" in win
 
 export const MIME = { pdf: "application/pdf", gambar: "image/png,image/jpeg" };
 
+// Jenis berkas yang bisa dipilih: ekstensi untuk pemilih bawaan dan untuk File System Access
+const JENIS = {
+  pdf: { deskripsi: "Berkas PDF", accept: { "application/pdf": [".pdf"] }, input: ".pdf,application/pdf" },
+  gambar: { deskripsi: "Gambar", accept: { "image/png": [".png"], "image/jpeg": [".jpg", ".jpeg"], "image/webp": [".webp"], "image/bmp": [".bmp"], "image/gif": [".gif"] }, input: "image/png,image/jpeg,image/webp,image/bmp,image/gif,.png,.jpg,.jpeg,.webp,.bmp,.gif" },
+  campur: { deskripsi: "Gambar dan teks", accept: { "image/png": [".png"], "image/jpeg": [".jpg", ".jpeg"], "image/webp": [".webp"], "image/bmp": [".bmp"], "image/gif": [".gif"], "text/plain": [".txt"] }, input: "image/png,image/jpeg,image/webp,image/bmp,image/gif,text/plain,.png,.jpg,.jpeg,.webp,.bmp,.gif,.txt" },
+  data: { deskripsi: "Berkas data (SQL, Excel)", accept: { "application/sql": [".sql"], "text/plain": [".txt"], "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"], "application/vnd.ms-excel": [".xls"] }, input: ".sql,.txt,.xlsx,.xls" },
+};
+
 // Mengembalikan [{ nama, bytes: Uint8Array, ukuran, handle|null }] atau [] bila dibatalkan
 export async function pilihBerkas({ jenis = "pdf", banyak = false } = {}) {
+  const j = JENIS[jenis] || JENIS.pdf;
   if (bisaPilihFs) {
     try {
-      const accept = jenis === "pdf" ? { "application/pdf": [".pdf"] } : { "image/png": [".png"], "image/jpeg": [".jpg", ".jpeg"] };
-      const handles = await window.showOpenFilePicker({ multiple: banyak, types: [{ description: jenis === "pdf" ? "Berkas PDF" : "Gambar JPG/PNG", accept }], excludeAcceptAllOption: false });
+      const handles = await window.showOpenFilePicker({ multiple: banyak, types: [{ description: j.deskripsi, accept: j.accept }], excludeAcceptAllOption: false });
       const hasil = [];
       for (const h of handles) { const f = await h.getFile(); hasil.push({ nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: h, tipe: f.type }); }
       return hasil;
@@ -26,7 +34,7 @@ export async function pilihBerkas({ jenis = "pdf", banyak = false } = {}) {
   return new Promise((selesai) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = jenis === "pdf" ? ".pdf,application/pdf" : "image/png,image/jpeg";
+    input.accept = j.input;
     input.multiple = banyak;
     input.style.display = "none";
     document.body.appendChild(input);
@@ -43,6 +51,11 @@ export async function pilihBerkas({ jenis = "pdf", banyak = false } = {}) {
   });
 }
 
+// Isi teks dari berkas: UTF-8 (dengan atau tanpa BOM); bila bukan UTF-8 yang sah dibaca sebagai Windows-1252.
+export function bacaTeks(bytes) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes).replace(/^﻿/, ""); } catch (e) { return new TextDecoder("windows-1252").decode(bytes); }
+}
+
 export function namaAman(nama, akhiran) {
   let n = String(nama || "dokumen").replace(/[\\/:*?"<>|]+/g, "_").trim();
   if (!n) n = "dokumen";
@@ -51,12 +64,22 @@ export function namaAman(nama, akhiran) {
 }
 export function namaDasar(nama) { return String(nama || "dokumen").replace(/\.pdf$/i, ""); }
 
+const JENIS_SIMPAN = {
+  "application/pdf": ["Berkas PDF", ".pdf"],
+  "application/zip": ["Arsip ZIP", ".zip"],
+  "image/png": ["Gambar PNG", ".png"],
+  "image/jpeg": ["Gambar JPEG", ".jpg"],
+  "application/sql": ["Berkas SQL", ".sql"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ["Buku kerja Excel", ".xlsx"],
+};
+
 // Menyimpan satu berkas. Mengembalikan { nama, cara: "folder"|"unduh", handle } atau null bila dibatalkan.
 export async function simpanBerkas(bytes, saranNama, mime = MIME.pdf) {
-  const nama = namaAman(saranNama, mime === MIME.pdf ? ".pdf" : "");
+  const info = JENIS_SIMPAN[mime];
+  const nama = namaAman(saranNama, info ? info[1] : "");
   if (bisaSimpanFs) {
     try {
-      const h = await window.showSaveFilePicker({ suggestedName: nama, types: mime === MIME.pdf ? [{ description: "Berkas PDF", accept: { "application/pdf": [".pdf"] } }] : [{ description: "Arsip ZIP", accept: { "application/zip": [".zip"] } }] });
+      const h = await window.showSaveFilePicker({ suggestedName: nama, types: info ? [{ description: info[0], accept: { [mime]: [info[1]] } }] : undefined });
       const w = await h.createWritable();
       await w.write(bytes);
       await w.close();

@@ -5,43 +5,76 @@ import { ikon } from "./ui/ikon.js";
 import { mulaiInfo, semuaInfo } from "./ui/info.js";
 import { bukaDialog, konfirmasi, pesan, toast, muat, selesaiMuat, jeda, esc } from "./ui/dialog.js";
 import { Dokumen } from "./inti/dokumen.js";
-import { pdfDariGambar } from "./inti/buatpdf.js";
-import { bukaPdf, infoHalaman, SandiDiperlukan } from "./layanan/pdfjs.js";
+import { bacaKeywords } from "./inti/riwayat.js";
+import { bukaPdf, infoHalaman, bacaIzin, bacaKataKunci, SandiDiperlukan } from "./layanan/pdfjs.js";
 import { pilihBerkas, daftarTerbaru, catatTerbaru, hapusTerbaru, bukaTerbaru, ukuranTeks } from "./layanan/berkas.js";
 import { jenisGambar } from "./layanan/gambar.js";
 import { Editor, htmlEditor } from "./tampilan/editor.js";
 import { Fitur } from "./tampilan/fitur.js";
+import { Alat } from "./tampilan/alat.js";
+import { TampilanData, htmlData } from "./tampilan/data.js";
 import { VERSI, INSTANSI, UNDUHAN } from "./konfigurasi.js";
 
-const AKSI_CEPAT = [
-  ["buka", "buka", "Buka PDF", "Lihat dan sunting dokumen"],
-  ["gabung", "gabung", "Gabung PDF", "Satukan beberapa berkas"],
-  ["pisah", "pisah", "Pisah PDF", "Pecah menjadi beberapa berkas"],
-  ["putar", "putar", "Putar PDF", "Perbaiki arah halaman"],
-  ["gambarpdf", "gambar", "Gambar ke PDF", "Ubah foto menjadi PDF"],
-  ["ttd", "ttd", "Tanda Tangan PDF", "Tempel tanda tangan atau paraf"],
-  ["nomor", "nomor", "Nomor Halaman", "Halaman 1 dari N halaman"],
-  ["sandi", "kunciSandi", "Password", "Lindungi dengan kata sandi"],
-  ["kunci", "gembok", "Kunci PDF", "Cegah perubahan isi"],
+// Beranda dikelompokkan seperti LUNPIA 2.x: [id, judul, ikon, [[aksi, ikon, judul, keterangan]]]
+const KATEGORI = [
+  ["konversi", "Konversi Dokumen", "berkas", [
+    ["berkaspdf", "berkas", "Berkas ke PDF", "Ubah gambar dan teks menjadi PDF"],
+  ]],
+  ["alat", "Alat PDF", "pisah", [
+    ["buka", "buka", "Buka PDF", "Lihat dan sunting dokumen"],
+    ["gabung", "gabung", "Gabung PDF", "Satukan beberapa berkas"],
+    ["pisah", "pisah", "Pisah PDF", "Pecah menjadi beberapa berkas"],
+    ["putar", "putar", "Putar PDF", "Perbaiki arah halaman"],
+    ["nomor", "nomor", "Nomor Halaman", "Angka, romawi, atau huruf"],
+    ["ttd", "ttd", "Tanda Tangan Manual", "Tempel tanda tangan atau paraf"],
+    ["ttdotomatis", "ttdOtomatis", "Tanda Tangan Otomatis", "Tempel di banyak halaman sekaligus"],
+    ["sandi", "kunciSandi", "Password", "Lindungi dengan kata sandi"],
+    ["kunci", "gembok", "Kunci PDF", "Cegah perubahan isi"],
+    ["kompres", "kompres", "Kompres PDF", "Perkecil ukuran berkas"],
+  ]],
+  ["qr", "QR Code", "qr", [
+    ["qrbuat", "qr", "Pembuat QR Code", "Ubah tautan menjadi QR Code"],
+    ["qrpindai", "qrPindai", "Pemindai QR Code", "Baca QR Code dari gambar atau kamera"],
+  ]],
+  ["data", "Ekstraksi Data", "database", [
+    ["data", "database", "Baca Struktur Data", "Lihat dan ekspor tabel dari SQL atau Excel"],
+  ]],
 ];
+
+const PERLU_UBAH = ["putar", "pisah", "gabung", "hapus", "nomor", "teks", "gambar", "sandi", "kunci"];
+const PERLU_TTD = ["ttd", "ttdotomatis"];
+
+class IzinDitolak extends Error {}
 
 class Aplikasi {
   constructor() {
     this.dok = null;
     this.pdfCache = new Map();
     this.promptPasang = null;
+    this.tampilanSekarang = "beranda";
     this.akar = document.getElementById("app");
-    this.akar.innerHTML = `<div class="tampilan beranda-wadah" id="beranda"></div><div class="tampilan editor-wadah" id="editorWadah" hidden>${htmlEditor()}</div>`;
+    this.akar.innerHTML = `<div class="tampilan beranda-wadah" id="beranda"></div><div class="tampilan editor-wadah" id="editorWadah" hidden>${htmlEditor()}</div><div class="tampilan data-wadah" id="dataWadah" hidden>${htmlData()}</div>`;
     this.editor = new Editor(document.getElementById("editorWadah"), this);
     this.fitur = new Fitur(this);
+    this.alat = new Alat(this);
+    this.data = new TampilanData(document.getElementById("dataWadah"), this);
     this.gambarBeranda();
     this.pasangPeristiwaGlobal();
     mulaiInfo();
   }
 
+  // ---------- nama petugas (dicatat di riwayat perubahan) ----------
+  petugas() {
+    try { return localStorage.getItem("lunpia.petugas") || (window.lunpiaDesktop && window.lunpiaDesktop.pengguna) || ""; } catch (e) { return (window.lunpiaDesktop && window.lunpiaDesktop.pengguna) || ""; }
+  }
+  aturPetugas(nama) { try { if (nama) localStorage.setItem("lunpia.petugas", nama); } catch (e) { /* penyimpanan dinonaktifkan */ } }
+
   // ---------- Beranda ----------
   gambarBeranda() {
     const el = document.getElementById("beranda");
+    const kategori = KATEGORI.map(([id, judul, ik, aksi]) => `<section class="kategori" id="kat-${id}"><h2>${ikon(ik)}<span>${judul}</span></h2>
+        <div class="kisi-aksi">${aksi.map(([a, ikn, j, s]) => `<button type="button" class="kartu-aksi" data-aksi-cepat="${a}" data-info="aksi-${a}" data-info-blok="1">
+          <span class="kartu-ikon">${ikon(ikn)}</span><span class="kartu-teks"><strong>${j}</strong><small>${s}</small></span></button>`).join("")}</div></section>`).join("");
     el.innerHTML = `<header class="kepala-aplikasi">
         <div class="merek"><img src="/ikon/ikon-192.png" alt="" width="40" height="40"><div><strong>LUNPIA</strong><span>Layanan Unit PDF Integrasi Akurat</span></div></div>
         <button type="button" class="tombol hantu" data-panduan data-info="panduan">${ikon("bantuan")}<span>Panduan</span></button>
@@ -49,11 +82,10 @@ class Aplikasi {
       <main class="beranda">
         <section class="lanjut" hidden></section>
         <section class="sambutan"><h1>Selamat datang di LUNPIA</h1><p>Apa yang ingin Anda kerjakan dengan dokumen hari ini? Semua berkas diproses di perangkat ini, tidak dikirim ke mana pun.</p></section>
-        <section><h2>Aksi Cepat</h2>
-          <div class="kisi-aksi">${AKSI_CEPAT.map(([a, ik, j, s]) => `<button type="button" class="kartu-aksi" data-aksi-cepat="${a}" data-info="aksi-${a}" data-info-blok="1">
-            <span class="kartu-ikon">${ikon(ik)}</span><span class="kartu-teks"><strong>${j}</strong><small>${s}</small></span></button>`).join("")}</div>
-          <p class="bantu seret">Atau seret berkas PDF ke jendela ini untuk membukanya.</p></section>
-        <section><div class="judul-baris"><h2 data-info="berkas-terbaru">Berkas Terbaru</h2>
+        <nav class="kategori-nav" aria-label="Kategori alat">${KATEGORI.map(([id, judul]) => `<button type="button" class="chip" data-ke="kat-${id}">${judul}</button>`).join("")}<button type="button" class="chip" data-ke="kat-terbaru">Berkas Terbaru</button></nav>
+        ${kategori}
+        <p class="bantu seret">Atau seret berkas ke jendela ini: PDF untuk disunting, gambar/teks menjadi PDF, SQL/Excel untuk Ekstraksi Data.</p>
+        <section class="kategori" id="kat-terbaru"><div class="judul-baris"><h2 data-info="berkas-terbaru">Berkas Terbaru</h2>
             <button type="button" class="tombol kecil hantu" data-hapus-terbaru data-info="hapus-terbaru">${ikon("hapus")}<span>Hapus daftar</span></button></div>
           <div class="tabel-wadah"><table class="tabel-terbaru"><thead><tr><th>Nama berkas</th><th>Dibuka</th><th>Ukuran</th><th><span class="sr">Aksi</span></th></tr></thead><tbody><tr><td colspan="4" class="bantu">Memuat…</td></tr></tbody></table></div></section>
         <section class="pasang"${window.lunpiaDesktop ? " hidden" : ""}><h2>Pasang Aplikasi</h2>
@@ -68,6 +100,8 @@ class Aplikasi {
     el.addEventListener("click", (e) => {
       const k = e.target.closest("[data-aksi-cepat]");
       if (k) return this.aksiCepat(k.dataset.aksiCepat);
+      const ke = e.target.closest("[data-ke]");
+      if (ke) { const t = document.getElementById(ke.dataset.ke); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
       if (e.target.closest("[data-panduan]")) return this.panduan();
       if (e.target.closest("[data-lanjut]")) return this.tampil("editor");
       if (e.target.closest("[data-hapus-terbaru]")) return this.kosongkanTerbaru();
@@ -119,7 +153,8 @@ class Aplikasi {
   }
 
   // Memasukkan berkas PDF ke dokumen pada posisi tertentu. Mengembalikan true bila berhasil.
-  async imporBerkas(dok, daftar, posisi, awal) {
+  // awal = berkas pembentuk dokumen baru (izin, Keywords, dan riwayat diambil dari berkas pertama).
+  async imporBerkas(dok, daftar, posisi, awal, ket) {
     const halamanBaru = [];
     try {
       for (let i = 0; i < daftar.length; i++) {
@@ -137,18 +172,35 @@ class Aplikasi {
           }
         }
         const info = await infoHalaman(pdf);
+        const izin = await bacaIzin(pdf);
+        // berkas yang dikunci pemiliknya hanya boleh dibuka sendirian; menggabungkannya berarti mengubah isinya
+        if (izin && !izin.editing && (daftar.length > 1 || !awal)) { pdf.destroy(); throw new IzinDitolak(`"${b.nama}" dikunci pemiliknya (tidak boleh diubah), jadi tidak bisa digabung dengan berkas lain.`); }
+        if (awal && i === 0) {
+          dok.izin = daftar.length > 1 ? null : izin;
+          const kk = bacaKeywords(await bacaKataKunci(pdf));
+          dok.kataKunci = kk.bersih;
+          dok.log = kk.log;
+        }
         const { id } = dok.tambahSumber({ bytes: b.bytes, nama: b.nama, sandi, info });
         this.pdfCache.set(id, pdf);
         halamanBaru.push(...dok.halamanDariSumber(id, info));
       }
       selesaiMuat();
       if (!halamanBaru.length) { toast("Berkas tidak berisi halaman.", { jenis: "peringatan" }); return false; }
-      dok.sisipkanHalaman(halamanBaru, posisi, awal);
+      dok.sisipkanHalaman(halamanBaru, posisi, awal, ket);
       return true;
-    } catch (e) { selesaiMuat(); this.galat("Berkas tidak bisa dibuka", e); return false; }
+    } catch (e) {
+      selesaiMuat();
+      if (e instanceof IzinDitolak) toast(e.message, { jenis: "peringatan", lama: 8000 });
+      else this.galat("Berkas tidak bisa dibuka", e);
+      return false;
+    }
   }
 
-  imporKeDokumen(daftar, posisi) { return this.imporBerkas(this.dok, daftar, posisi, false); }
+  imporKeDokumen(daftar, posisi, ket) {
+    if (this.dok && this.dok.izin && !this.dok.izin.editing) { toast("Berkas ini dikunci pemiliknya (tidak boleh diubah).", { jenis: "peringatan" }); return false; }
+    return this.imporBerkas(this.dok, daftar, posisi, false, ket);
+  }
 
   async pdfSumber(id) {
     if (this.pdfCache.has(id)) return this.pdfCache.get(id);
@@ -161,9 +213,11 @@ class Aplikasi {
   async bukaBanyak(daftar, nama) {
     if (this.dok && this.dok.adaPerubahan && !(await konfirmasi("Tutup dokumen ini?", "Ada perubahan yang belum disimpan. Dokumen baru akan menggantikannya.", { ya: "Ya, tutup", bahaya: true }))) return false;
     const dok = new Dokumen(nama || (daftar[0] && daftar[0].nama) || "Dokumen.pdf");
+    dok.petugas = this.petugas();
     const lama = this.pdfCache;
     this.pdfCache = new Map();
-    if (!(await this.imporBerkas(dok, daftar, 0, true))) { for (const p of this.pdfCache.values()) p.destroy(); this.pdfCache = lama; return false; }
+    const ket = daftar.length > 1 ? { aksi: "Gabung PDF", detail: daftar.map((b) => b.nama).join(", ") } : undefined;
+    if (!(await this.imporBerkas(dok, daftar, 0, true, ket))) { for (const p of this.pdfCache.values()) p.destroy(); this.pdfCache = lama; return false; }
     for (const p of lama.values()) { try { p.destroy(); } catch (e) { /* abaikan */ } }
     this.dok = dok;
     this.editor.pasang(dok);
@@ -179,15 +233,17 @@ class Aplikasi {
   }
 
   tampil(nama) {
+    this.tampilanSekarang = nama;
     document.getElementById("beranda").hidden = nama !== "beranda";
     document.getElementById("editorWadah").hidden = nama !== "editor";
-    document.title = nama === "editor" && this.dok ? `${this.dok.nama} - LUNPIA` : "LUNPIA - Layanan Unit PDF Integrasi Akurat";
+    document.getElementById("dataWadah").hidden = nama !== "data";
+    document.title = nama === "editor" && this.dok ? `${this.dok.nama} - LUNPIA` : nama === "data" ? "Ekstraksi Data - LUNPIA" : "LUNPIA - Layanan Unit PDF Integrasi Akurat";
     if (nama === "beranda") {
       this.isiTerbaru();
       const l = document.querySelector(".lanjut");
       if (l) {
         l.hidden = !this.dok;
-        if (this.dok) l.innerHTML = `<button type="button" class="kartu-lanjut" data-lanjut>${ikon("berkas")}<span><strong>Lanjutkan: ${esc(this.dok.nama)}</strong><small>${this.dok.jumlah} halaman${this.dok.adaPerubahan ? " · ada perubahan yang belum disimpan" : ""}</small></span></button>`;
+        if (this.dok) l.innerHTML = `<button type="button" class="kartu-lanjut" data-lanjut data-info="lanjutkan" data-info-blok="1">${ikon("berkas")}<span><strong>Lanjutkan: ${esc(this.dok.nama)}</strong><small>${this.dok.jumlah} halaman${this.dok.adaPerubahan ? " · ada perubahan yang belum disimpan" : ""}</small></span></button>`;
       }
     }
   }
@@ -196,41 +252,38 @@ class Aplikasi {
   async aksiCepat(a) {
     if (a === "buka") return this.bukaSatu();
     if (a === "gabung") return this.fitur.gabung({ baru: true });
-    if (a === "gambarpdf") return this.gambarKePdf();
+    if (a === "berkaspdf") return this.alat.berkasKePdf();
+    if (a === "kompres") return this.alat.kompres();
+    if (a === "qrbuat") return this.alat.qrBuat();
+    if (a === "qrpindai") return this.alat.qrPindai();
+    if (a === "data") { this.tampil("data"); if (!this.data.tabel.length) this.data.bukaBerkas(); return; }
     if (!(await this.bukaSatu())) return;
-    const peta = { pisah: "pisah", putar: "putar", ttd: "ttd", nomor: "nomor", sandi: "sandi", kunci: "kunci" };
-    if (peta[a]) setTimeout(() => this.fitur[peta[a]](), 60);
+    setTimeout(() => this.aksi(a), 60);
   }
 
-  async gambarKePdf() {
-    const daftar = await pilihBerkas({ jenis: "gambar", banyak: true });
-    if (!daftar.length) return;
-    const bagus = daftar.filter((b) => jenisGambar(b.bytes));
-    if (bagus.length < daftar.length) toast(`${daftar.length - bagus.length} berkas dilewati karena bukan JPG/PNG.`, { jenis: "peringatan" });
-    if (!bagus.length) return;
-    try {
-      muat(`Mengubah ${bagus.length} gambar…`);
-      await jeda();
-      const pdf = await pdfDariGambar(bagus.map((b) => ({ jenis: jenisGambar(b.bytes), bytes: b.bytes })));
-      selesaiMuat();
-      const nama = bagus.length === 1 ? bagus[0].nama.replace(/\.(png|jpe?g)$/i, "") + ".pdf" : "Gambar.pdf";
-      if (await this.bukaBanyak([{ nama, bytes: pdf, ukuran: pdf.length }], nama)) this.dok.adaPerubahan = true;
-      this.editor.perbaruiStatus();
-      toast(`${bagus.length} gambar menjadi ${bagus.length} halaman. Tekan Simpan untuk menyimpan PDF-nya.`, { jenis: "sukses", lama: 7000 });
-    } catch (e) { selesaiMuat(); this.galat("Gambar tidak bisa diubah", e); }
+  // true bila berkas yang sedang dibuka mengizinkan tindakan ini
+  boleh(a) {
+    const izin = this.dok && this.dok.izin;
+    if (!izin) return true;
+    if (PERLU_UBAH.includes(a)) return !!izin.editing;
+    if (PERLU_TTD.includes(a)) return !!izin.signing;
+    return true;
   }
 
   async aksi(a) {
     const f = this.fitur;
+    if (!this.boleh(a)) { toast("Berkas ini dikunci pemiliknya: tindakan ini tidak diizinkan. Lihat izin di pemberitahuan atas.", { jenis: "peringatan", lama: 6000 }); return; }
     switch (a) {
       case "beranda": return this.tampil("beranda"); // dokumen tetap terbuka; bisa dilanjutkan dari Beranda
       case "buka": return this.bukaSatu();
       case "simpan": return f.simpan();
       case "urung": return this.dok && this.dok.urungkan();
       case "ulang": return this.dok && this.dok.ulangi();
+      case "riwayat": return this.editor.bukaRiwayat();
       case "putar": return f.putar();
       case "pisah": return f.pisah();
       case "gabung": return f.gabung();
+      case "hapus": return this.alat.hapusHalaman();
       case "nomor": return f.nomor();
       case "ttd": return f.ttd();
       case "ttdotomatis": return f.ttdOtomatis();
@@ -247,7 +300,13 @@ class Aplikasi {
   }
 
   panduan() {
-    const kelompok = [["Beranda", "aksi-"], ["Bilah alat", "alat-"], ["Tampilan dan halaman", "zoom-|hal-"], ["Isian di dialog", "putar-|pisah-|gabung-|nomor-|ttd-|otomatis-|gambar-|sandi-|kunci-|simpan-|tempelan-"], ["Lainnya", "berkas-|hapus-|pasang-|unduh-|panduan"]];
+    const kelompok = [
+      ["Beranda", "aksi-|lanjutkan|berkas-terbaru|hapus-terbaru|pasang-|unduh-|panduan"],
+      ["Bilah alat", "alat-"],
+      ["Tampilan, halaman, dan izin", "zoom-|hal-|izin-|riwayat-"],
+      ["Isian di dialog", "putar-|pisah-|gabung-|nomor-|ttd-|otomatis-|gambar-|sandi-|kunci-|simpan-|tempelan-|hapus-mode|hapus-rentang|pindah-|berkas-daftar|kompres-|qr-"],
+      ["Ekstraksi Data", "data-"],
+    ];
     const semua = semuaInfo();
     const isi = kelompok.map(([judul, pola]) => {
       const re = new RegExp("^(" + pola + ")");
@@ -317,21 +376,31 @@ class Aplikasi {
       else if (ctrl && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))) { e.preventDefault(); this.dok.ulangi(); }
       else if (ctrl && (e.key === "=" || e.key === "+")) { e.preventDefault(); this.editor.aturZoom(this.editor.zoom * 1.2); }
       else if (ctrl && e.key === "-") { e.preventDefault(); this.editor.aturZoom(this.editor.zoom / 1.2); }
-      else if ((e.key === "Delete" || e.key === "Backspace") && this.editor.terpilih) { e.preventDefault(); this.editor.hapusTerpilih(); }
+      else if ((e.key === "Delete" || e.key === "Backspace") && this.editor.terpilih && this.editor.bolehUbah) { e.preventDefault(); this.editor.hapusTerpilih(); }
     });
-    // seret berkas ke jendela
-    window.addEventListener("dragover", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); document.body.classList.add("seret-aktif"); } });
+    // seret berkas ke jendela: PDF untuk disunting, SQL/Excel ke Ekstraksi Data, gambar/teks menjadi PDF
+    window.addEventListener("dragover", (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files") && !e.target.closest(".dropzone")) { e.preventDefault(); document.body.classList.add("seret-aktif"); } });
     window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("seret-aktif"); });
     window.addEventListener("drop", async (e) => {
-      if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+      if (!e.dataTransfer || !e.dataTransfer.files.length || e.target.closest(".dropzone")) return;
       e.preventDefault();
       document.body.classList.remove("seret-aktif");
       if (document.querySelector("dialog[open]")) return;
-      const daftar = [];
-      for (const f of e.dataTransfer.files) if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") daftar.push({ nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: null });
-      if (!daftar.length) { toast("Hanya berkas PDF yang bisa diseret ke sini.", { jenis: "peringatan" }); return; }
-      if (this.dok && !document.getElementById("editorWadah").hidden) this.fitur.gabung({ berkasAwal: daftar });
-      else this.bukaBanyak(daftar, daftar.length > 1 ? "Gabungan.pdf" : daftar[0].nama);
+      const pdf = [], data = [], lain = [];
+      for (const f of e.dataTransfer.files) {
+        const berkas = { nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: null, tipe: f.type };
+        if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") pdf.push(berkas);
+        else if (/\.(sql|xlsx|xls|xlsm)$/i.test(f.name)) data.push(berkas);
+        else if (/\.txt$/i.test(f.name) || jenisGambar(berkas.bytes)) lain.push(berkas);
+      }
+      if (pdf.length) {
+        if (this.dok && !document.getElementById("editorWadah").hidden) this.fitur.gabung({ berkasAwal: pdf });
+        else this.bukaBanyak(pdf, pdf.length > 1 ? "Gabungan.pdf" : pdf[0].nama);
+      } else if (data.length) {
+        this.tampil("data");
+        this.data.bukaBerkasDari(data[0]);
+      } else if (lain.length) this.alat.berkasKePdf(lain);
+      else toast("Berkas ini tidak dikenali. Yang bisa diseret: PDF, gambar, teks (.txt), SQL, atau Excel (.xlsx).", { jenis: "peringatan" });
     });
     // dibuka lewat "Buka dengan LUNPIA" (aplikasi terpasang di PC)
     if ("launchQueue" in window) {

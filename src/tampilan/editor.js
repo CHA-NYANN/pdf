@@ -9,8 +9,8 @@ const PX_PER_PT = 96 / 72;
 const ZOOM_MIN = 0.25, ZOOM_MAKS = 4;
 
 const ALAT = [
-  ["Berkas", [["beranda", "beranda", "Beranda"], ["buka", "buka", "Buka"], ["simpan", "simpan", "Simpan"], ["urung", "urung", "Urungkan"], ["ulang", "ulang", "Ulangi"]]],
-  ["Halaman", [["putar", "putar", "Putar"], ["pisah", "pisah", "Pisah"], ["gabung", "gabung", "Gabung"], ["nomor", "nomor", "Nomor"]]],
+  ["Berkas", [["beranda", "beranda", "Beranda"], ["buka", "buka", "Buka"], ["simpan", "simpan", "Simpan"], ["urung", "urung", "Urungkan"], ["ulang", "ulang", "Ulangi"], ["riwayat", "riwayat", "Riwayat"]]],
+  ["Halaman", [["putar", "putar", "Putar"], ["pisah", "pisah", "Pisah"], ["gabung", "gabung", "Gabung"], ["hapus", "hapus", "Hapus"], ["nomor", "nomor", "Nomor"]]],
   ["Penyunting", [["ttd", "ttd", "Tanda Tangan"], ["ttdotomatis", "ttdOtomatis", "TTD Otomatis"], ["teks", "teks", "Teks"], ["gambar", "gambar", "Gambar"]]],
   ["Keamanan", [["sandi", "kunciSandi", "Password"], ["kunci", "gembok", "Kunci"]]],
 ];
@@ -21,13 +21,24 @@ export function htmlEditor() {
       <div class="alat-judul">${judul}</div></div>`).join("");
   return `<div class="editor">
     <div class="bilah-alat" role="toolbar" aria-label="Alat">${kelompok}</div>
-    <div class="ruang" tabindex="-1"><div class="daftar-halaman"></div></div>
+    <div class="banner-izin" hidden><span class="banner-teks" data-info="izin-banner" data-info-letak="sebaris">${ikon("gembok")}<span>Berkas ini punya izin terbatas. Sebagian fitur dinonaktifkan.</span></span>
+      <span class="banner-aksi"><button type="button" class="tombol kecil" data-izin="lihat">Lihat izin</button><button type="button" class="ikon-tombol kecil" data-izin="tutup" aria-label="Tutup pemberitahuan">${ikon("tutup")}</button></span></div>
+    <div class="ruang-wadah">
+      <div class="ruang" tabindex="-1"><div class="daftar-halaman"></div></div>
+      <aside class="panel-riwayat" hidden aria-label="Riwayat perubahan">
+        <header><strong>Riwayat Perubahan</strong><button type="button" class="ikon-tombol kecil" data-riwayat="tutup" aria-label="Tutup riwayat">${ikon("tutup")}</button></header>
+        <label class="riwayat-petugas">Nama petugas <input type="text" data-petugas placeholder="Nama Anda" autocomplete="name" data-info="riwayat-petugas" data-info-letak="sebaris"></label>
+        <div class="riwayat-daftar"></div>
+      </aside>
+    </div>
     <div class="zoom-kontrol" role="group" aria-label="Zoom">
       <button type="button" class="ikon-tombol" data-zoom="kecil" data-info="zoom-kecil" aria-label="Perkecil">${ikon("perkecil")}</button>
       <span class="zoom-angka">100%</span>
       <button type="button" class="ikon-tombol" data-zoom="besar" data-info="zoom-besar" aria-label="Perbesar">${ikon("perbesar")}</button>
       <button type="button" class="ikon-tombol" data-zoom="lebar" data-info="zoom-lebar" aria-label="Pas lebar">${ikon("pasLebar")}</button>
       <button type="button" class="ikon-tombol" data-zoom="halaman" data-info="zoom-halaman" aria-label="Satu halaman penuh">${ikon("pasHalaman")}</button>
+      <button type="button" class="ikon-tombol teks-tombol" data-zoom="seratus" data-info="zoom-100" aria-label="Ukuran asli">1:1</button>
+      <button type="button" class="ikon-tombol" data-zoom="geser" data-info="zoom-geser" aria-label="Alat geser" aria-pressed="false">${ikon("tangan")}</button>
     </div>
     <footer class="bilah-status"><span class="status-kiri"></span><span class="status-kanan">Balai Besar POM di Semarang</span></footer>
   </div>`;
@@ -42,6 +53,7 @@ export class Editor {
     this.halamanAktif = 0;
     this.terpilih = null; // id tempelan
     this.elHalaman = new Map(); // id halaman -> { el, kanvas, lapisan, digambar: "skala|sudut", tugas }
+    this.pan = false;
     this.ruang = akar.querySelector(".ruang");
     this.daftar = akar.querySelector(".daftar-halaman");
     this.amati = new IntersectionObserver((es) => this.saatTerlihat(es), { root: this.ruang, rootMargin: "800px 0px", threshold: [0, 0.01] });
@@ -56,10 +68,14 @@ export class Editor {
     this.terpilih = null;
     this.daftar.innerHTML = "";
     this.elHalaman.clear();
+    this.akar.querySelector(".banner-izin").hidden = !dok.izin;
+    this.akar.querySelector(".panel-riwayat").hidden = true;
     this.lepas = dok.dengar((jenis) => {
+      if (jenis === "log") { this.gambarRiwayat(); this.perbaruiStatus(); return; }
       if (jenis === "struktur") this.susunHalaman();
       this.gambarTempelan();
       this.perbaruiStatus();
+      this.gambarRiwayat();
     });
     this.susunHalaman();
     requestAnimationFrame(() => { this.pasLebar(true); this.ruang.scrollTop = 0; });
@@ -75,8 +91,8 @@ export class Editor {
       if (!e) e = this.buatElHalaman(h);
       e.el.dataset.urutan = String(i);
       e.label.textContent = "Halaman " + (i + 1);
-      e.tombolNaik.disabled = i === 0;
-      e.tombolTurun.disabled = i === dok.jumlah - 1;
+      e.tombolNaik.disabled = i === 0 || !this.bolehUbah;
+      e.tombolTurun.disabled = i === dok.jumlah - 1 || !this.bolehUbah;
       this.aturUkuran(h, e);
       this.daftar.appendChild(e.el); // memindah elemen ke urutan baru tanpa menggambar ulang
     });
@@ -98,6 +114,7 @@ export class Editor {
     el.innerHTML = `<div class="hal-bar"><span class="hal-label"></span><span class="hal-tombol" data-info="hal-tombol" data-info-letak="sebaris">
         <button type="button" class="ikon-tombol kecil" data-hal="naik" title="Naikkan halaman" aria-label="Naikkan halaman">${ikon("atas")}</button>
         <button type="button" class="ikon-tombol kecil" data-hal="turun" title="Turunkan halaman" aria-label="Turunkan halaman">${ikon("bawah")}</button>
+        <button type="button" class="ikon-tombol kecil" data-hal="pindah" title="Pindahkan ke posisi…" aria-label="Pindahkan halaman ke posisi lain">${ikon("urutan")}</button>
         <button type="button" class="ikon-tombol kecil" data-hal="putar" title="Putar halaman ini 90° ke kanan" aria-label="Putar halaman ini">${ikon("putar")}</button>
         <button type="button" class="ikon-tombol kecil bahaya" data-hal="hapus" title="Hapus halaman ini" aria-label="Hapus halaman">${ikon("hapus")}</button></span></div>
       <div class="lembar"><canvas aria-hidden="true"></canvas><div class="lapisan"></div><div class="memuat-halaman">Memuat…</div></div>`;
@@ -262,7 +279,7 @@ export class Editor {
     this.akar.querySelector(".zoom-kontrol").addEventListener("click", (e) => {
       const b = e.target.closest("[data-zoom]");
       if (!b) return;
-      ({ kecil: () => this.aturZoom(this.zoom / 1.2), besar: () => this.aturZoom(this.zoom * 1.2), lebar: () => this.pasLebar(), halaman: () => this.pasHalaman() })[b.dataset.zoom]();
+      ({ kecil: () => this.aturZoom(this.zoom / 1.2), besar: () => this.aturZoom(this.zoom * 1.2), lebar: () => this.pasLebar(), halaman: () => this.pasHalaman(), seratus: () => this.aturZoom(1), geser: () => this.aturPan(!this.pan) })[b.dataset.zoom]();
     });
     this.daftar.addEventListener("click", (e) => {
       const b = e.target.closest("[data-hal]");
@@ -273,8 +290,10 @@ export class Editor {
       const aksi = b.dataset.hal;
       if (aksi === "naik") { this.dok.pindahHalaman(i, i - 1); this.halamanAktif = i - 1; this.gulirKe(i - 1); }
       else if (aksi === "turun") { this.dok.pindahHalaman(i, i + 1); this.halamanAktif = i + 1; this.gulirKe(i + 1); }
+      else if (aksi === "pindah") this.app.alat.pindahKe(i);
       else if (aksi === "putar") this.dok.putarHalaman([i], 90);
       else if (aksi === "hapus") {
+        if (this.dok.jumlah <= 1) { toast("Dokumen harus punya minimal satu halaman.", { jenis: "peringatan" }); return; }
         this.dok.hapusHalaman([i]);
         toast(`Halaman ${i + 1} dihapus.`, { aksi: { teks: "Urungkan", fn: () => this.dok.urungkan() } });
       }
@@ -285,6 +304,16 @@ export class Editor {
     this.daftar.addEventListener("dblclick", (e) => {
       const el = e.target.closest(".tempel.teks");
       if (el) this.ubahTeks(el.dataset.tempel);
+    });
+    this.akar.querySelector(".banner-izin").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-izin]");
+      if (!b) return;
+      if (b.dataset.izin === "tutup") this.akar.querySelector(".banner-izin").hidden = true;
+      else if (this.dok && this.dok.izin) this.app.alat.lihatIzin(this.dok.izin);
+    });
+    this.akar.querySelector(".panel-riwayat").addEventListener("click", (e) => { if (e.target.closest("[data-riwayat='tutup']")) this.bukaRiwayat(false); });
+    this.akar.querySelector(".panel-riwayat").addEventListener("input", (e) => {
+      if (e.target.matches("[data-petugas]")) { this.app.aturPetugas(e.target.value.trim()); if (this.dok) this.dok.petugas = e.target.value.trim(); }
     });
     this.ruang.addEventListener("scroll", () => { this.cariAktifDariGulir(); this.tampilkanAlatTempelan(); }, { passive: true });
     // Ctrl + roda tetikus = zoom
@@ -297,7 +326,26 @@ export class Editor {
     window.addEventListener("resize", () => { clearTimeout(ubahLebar); ubahLebar = setTimeout(() => this.tampilkanAlatTempelan(), 150); });
   }
 
+  // alat geser (tangan): menyeret dengan mouse menggeser halaman, bukan memindah tempelan
+  aturPan(nyala) {
+    this.pan = nyala;
+    this.ruang.classList.toggle("geser", nyala);
+    const b = this.akar.querySelector('[data-zoom="geser"]');
+    b.setAttribute("aria-pressed", String(nyala));
+    b.classList.toggle("nyala", nyala);
+  }
+  mulaiPan(e) {
+    if (e.button !== 0 || e.pointerType === "touch") return;
+    e.preventDefault();
+    const x0 = e.clientX, y0 = e.clientY, l0 = this.ruang.scrollLeft, t0 = this.ruang.scrollTop;
+    this.ruang.classList.add("menggeser");
+    const gerak = (ev) => { this.ruang.scrollLeft = l0 - (ev.clientX - x0); this.ruang.scrollTop = t0 - (ev.clientY - y0); };
+    const selesai = () => { window.removeEventListener("pointermove", gerak); window.removeEventListener("pointerup", selesai); window.removeEventListener("pointercancel", selesai); this.ruang.classList.remove("menggeser"); };
+    window.addEventListener("pointermove", gerak); window.addEventListener("pointerup", selesai); window.addEventListener("pointercancel", selesai);
+  }
+
   mulaiGeser(e) {
+    if (this.pan) { this.mulaiPan(e); return; }
     const elT = e.target.closest(".tempel");
     if (!elT) {
       if (this.terpilih && !e.target.closest(".alat-tempel")) this.pilihTempelan(null);
@@ -412,12 +460,33 @@ export class Editor {
     this.akar.querySelector(".status-kiri").textContent = `${this.dok.nama}  ·  Halaman ${n ? this.halamanAktif + 1 : 0} dari ${n}  ·  Zoom ${Math.round(this.zoom * 100)}%${this.dok.adaPerubahan ? "  ·  belum disimpan" : ""}`;
     this.perbaruiTombol();
   }
+  // izin berkas dari pemiliknya (null = bebas)
+  get bolehUbah() { const z = this.dok && this.dok.izin; return !z || z.editing; }
+  get bolehTandatangan() { const z = this.dok && this.dok.izin; return !z || z.signing; }
   perbaruiTombol() {
     if (!this.dok) return;
     const set = (aksi, nonaktif) => { const b = this.akar.querySelector(`[data-aksi="${aksi}"]`); if (b) b.disabled = nonaktif; };
     set("urung", !this.dok.bisaUrung);
     set("ulang", !this.dok.bisaUlang);
     const kosong = this.dok.jumlah === 0;
-    ["simpan", "putar", "pisah", "nomor", "ttd", "ttdotomatis", "teks", "sandi", "kunci"].forEach((a) => set(a, kosong));
+    set("simpan", kosong);
+    ["putar", "pisah", "gabung", "hapus", "nomor", "teks", "gambar", "sandi", "kunci"].forEach((a) => set(a, kosong || !this.bolehUbah));
+    ["ttd", "ttdotomatis"].forEach((a) => set(a, kosong || !this.bolehTandatangan));
+    set("riwayat", kosong);
+    for (const b of this.akar.querySelectorAll(".hal-tombol [data-hal='putar'], .hal-tombol [data-hal='hapus'], .hal-tombol [data-hal='pindah']")) b.disabled = !this.bolehUbah;
+  }
+
+  // ---------- riwayat perubahan ----------
+  bukaRiwayat(buka) {
+    const p = this.akar.querySelector(".panel-riwayat");
+    p.hidden = buka === undefined ? !p.hidden : !buka;
+    if (!p.hidden) { this.gambarRiwayat(); p.querySelector("[data-petugas]").value = this.app.petugas() || this.dok.petugas || ""; }
+  }
+  gambarRiwayat() {
+    const p = this.akar.querySelector(".panel-riwayat");
+    if (p.hidden || !this.dok) return;
+    const d = p.querySelector(".riwayat-daftar");
+    if (!this.dok.log.length) { d.innerHTML = `<div class="riwayat-kosong">Belum ada perubahan.</div>`; return; }
+    d.innerHTML = this.dok.log.map((l) => `<div class="riwayat-item"><span class="riwayat-waktu">${esc(l.timestamp)}</span><div class="riwayat-aksi">${esc(l.action)}</div><div class="riwayat-user">${l.user ? "👤 " + esc(l.user) : "👤 <em>nama diisi saat menyimpan</em>"}</div><div class="riwayat-detail">${esc(l.details || "-")}</div></div>`).join("");
   }
 }

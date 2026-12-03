@@ -10,11 +10,11 @@ export const tidur = (ms) => new Promise((r) => setTimeout(r, ms));
 const getJson = (u) => new Promise((ok, gagal) => http.get(u, (r) => { let d = ""; r.on("data", (c) => (d += c)); r.on("end", () => { try { ok(JSON.parse(d)); } catch (e) { gagal(e); } }); }).on("error", gagal));
 
 // program: { exe, args } untuk menjalankan selain Chrome (mis. aplikasi Electron); ukuran layar tidak diubah bila tanpaEmulasi
-export async function bukaChrome({ port = 9361, lebar = 1366, tinggi = 860, hp = false, program = null, tanpaEmulasi = false } = {}) {
+export async function bukaChrome({ port = 9361, lebar = 1366, tinggi = 860, hp = false, program = null, tanpaEmulasi = false, args = [] } = {}) {
   const profil = fs.mkdtempSync(path.join(os.tmpdir(), "lunpia-chrome-"));
   const proses = program
     ? spawn(program.exe, [...program.args, "--remote-debugging-port=" + port], { stdio: "ignore", cwd: program.cwd })
-    : spawn(CHROME, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--remote-debugging-port=" + port, "--user-data-dir=" + profil, "about:blank"], { stdio: "ignore" });
+    : spawn(CHROME, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", ...args, "--remote-debugging-port=" + port, "--user-data-dir=" + profil, "about:blank"], { stdio: "ignore" });
   let tab = null;
   for (let i = 0; i < 75 && !tab; i++) { try { tab = (await getJson(`http://127.0.0.1:${port}/json`)).find((t) => t.type === "page"); } catch (e) { /* belum siap */ } if (!tab) await tidur(200); }
   if (!tab) { proses.kill(); throw new Error("tidak ada halaman di port " + port); }

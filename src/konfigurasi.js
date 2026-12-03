@@ -1,5 +1,5 @@
 // Pengaturan yang mudah diubah tanpa menyentuh kode lain.
-export const VERSI = "3.0.0";
+export const VERSI = "3.1.0";
 export const INSTANSI = "Balai Besar POM di Semarang";
 
 // Tautan berkas pemasang.

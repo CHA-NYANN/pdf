@@ -52,6 +52,13 @@ try {
   const kedua = spawn(j2.exe, j2.args, { stdio: "ignore", cwd: j2.cwd });
   cek("Membuka PDF kedua masuk ke jendela yang sama", await tunggu(`window.__lunpia.dok && window.__lunpia.dok.nama==='Kedua Desktop.pdf' && window.__lunpia.dok.jumlah===3`, 15000));
   kedua.kill();
+  // fitur baru di dalam aplikasi Windows: nama petugas dari Windows, QR Code dengan logo (aset dimuat dari lunpia://)
+  cek("Nama petugas bawaan = nama pengguna Windows", (await c.ev(`window.__lunpia.petugas()`)) === process.env.USERNAME, await c.ev(`window.__lunpia.petugas()`));
+  c.ev(`window.__lunpia.alat.qrBuat()`);
+  await tunggu(`!!document.querySelector('#f-qr-isi')`);
+  await c.ev(`(function(){var i=document.querySelector('#f-qr-isi'); i.value='https://pom.go.id'; i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  cek("QR Code berlogo dibuat di aplikasi Windows (logo BBPOM termuat)", await tunggu(`(function(){var m=document.querySelector('.qr-hasil img'); return !!m && m.naturalWidth>100;})()`, 8000));
+  await c.ev(`document.querySelector('dialog[open] .dialog-x').click()`);
   cek("Tidak ada galat JavaScript", c.galat.length === 0, c.galat);
   cek("Tidak ada pesan galat/peringatan di konsol", c.konsol.length === 0, c.konsol);
 } catch (e) { cek("uji berjalan sampai selesai", false, e.message); }

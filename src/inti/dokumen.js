@@ -2,10 +2,17 @@
 // tanda tangan, teks, nomor halaman) disimpan sebagai daftar perintah, lalu baru diterapkan saat PDF dibuat.
 // Karena itu setiap langkah bisa diurungkan.
 
+import { susunTeksNomor } from "./nomor.js";
+import { entriBaru, MAKS_ENTRI } from "./riwayat.js";
+import { ringkasRentang } from "./rentang.js";
+
 let urutId = 0;
 export const idBaru = (awalan) => awalan + "-" + Date.now().toString(36) + "-" + (++urutId).toString(36);
 
-export const NOMOR_BAWAAN = Object.freeze({ format: "Halaman {n} dari {total} halaman", posisi: "kanan-bawah", ukuran: 9, mulai: 1 });
+// gaya: arab | romawi-kecil | romawi-besar | huruf-kecil | huruf-besar
+// target: null (semua halaman) atau daftar id halaman yang diberi nomor
+// awal: null (nomor mengikuti urutan halaman sebenarnya) atau nomor yang dipakai halaman bernomor pertama
+export const NOMOR_BAWAAN = Object.freeze({ format: "Halaman {n} dari {total} halaman", posisi: "kanan-bawah", ukuran: 9, gaya: "arab", awal: null, target: null });
 
 export class Dokumen {
   constructor(nama) {
@@ -13,7 +20,12 @@ export class Dokumen {
     this.sumber = new Map();   // id -> { bytes: Uint8Array, nama, sandi, jenis: "pdf" }
     this.gambar = new Map();   // id -> { png: Uint8Array, url: string, lebar, tinggi }
     this.halaman = [];         // [{ id, sumber, indeks, putar, rotasiAsli, box, tempelan: [] }]
-    this.nomor = null;         // null atau { format, posisi, ukuran, mulai }
+    this.nomor = null;         // null atau { format, posisi, ukuran, gaya, awal, target }
+    this.log = [];             // riwayat perubahan, terbaru di depan: [{ timestamp, user, action, details }]
+    this.kataKunci = "";       // isi Keywords berkas asli tanpa riwayat (dipertahankan saat menyimpan)
+    this.petugas = "";         // nama yang dicatat pada riwayat; kosong = diisi saat menyimpan
+    this.catatRiwayat = true;  // false = riwayat tidak ditanam ke berkas hasil
+    this.izin = null;          // null = tanpa pembatasan; atau { editing, signing, printing, copying, ... }
     this.riwayat = [];
     this.maju = [];
     this.adaPerubahan = false;
@@ -23,8 +35,15 @@ export class Dokumen {
   // ---------- pemberitahuan dan riwayat ----------
   dengar(fn) { this.pendengar.add(fn); return () => this.pendengar.delete(fn); }
   kabari(jenis) { for (const fn of this.pendengar) fn(jenis); }
-  potret() { return JSON.stringify({ halaman: this.halaman, nomor: this.nomor }); }
-  pulihkan(teks) { const o = JSON.parse(teks); this.halaman = o.halaman; this.nomor = o.nomor; }
+  potret() { return JSON.stringify({ halaman: this.halaman, nomor: this.nomor, log: this.log }); }
+  pulihkan(teks) { const o = JSON.parse(teks); this.halaman = o.halaman; this.nomor = o.nomor; this.log = o.log || []; }
+  // Mencatat satu baris riwayat. Dipanggil setelah catat() supaya Urungkan ikut menghapus catatannya.
+  catatLog(aksi, detail) {
+    if (!this.catatRiwayat) return;
+    this.log.unshift(entriBaru(aksi, detail, this.petugas));
+    if (this.log.length > MAKS_ENTRI) this.log.length = MAKS_ENTRI;
+    this.kabari("log");
+  }
   catat() {
     this.riwayat.push(this.potret());
     if (this.riwayat.length > 60) this.riwayat.shift();
@@ -64,10 +83,12 @@ export class Dokumen {
     return info.map((x, i) => ({ id: idBaru("hal"), sumber: idSumber, indeks: i, putar: 0, rotasiAsli: x.rotasi || 0, box: x.box, tempelan: [] }));
   }
   // posisi = indeks sisip (0..jumlah); bawaan di akhir
-  sisipkanHalaman(daftar, posisi, tanpaCatat) {
+  // ket = { aksi, detail } bila perlu dicatat di riwayat
+  sisipkanHalaman(daftar, posisi, tanpaCatat, ket) {
     if (!tanpaCatat) this.catat();
     const p = posisi === undefined || posisi === null ? this.halaman.length : Math.max(0, Math.min(posisi, this.halaman.length));
     this.halaman.splice(p, 0, ...daftar);
+    if (ket) this.catatLog(ket.aksi, ket.detail);
     this.kabari("struktur");
   }
 
@@ -76,7 +97,9 @@ export class Dokumen {
     const buang = new Set(indeksDaftar);
     if (buang.size === 0) return;
     this.catat();
+    const nomorBuang = [...buang].sort((a, b) => a - b).map((i) => i + 1);
     this.halaman = this.halaman.filter((_, i) => !buang.has(i));
+    this.catatLog("Hapus Halaman", "Halaman " + ringkasRentang(nomorBuang));
     this.kabari("struktur");
   }
   pindahHalaman(i, ke) {
@@ -84,6 +107,7 @@ export class Dokumen {
     this.catat();
     const [h] = this.halaman.splice(i, 1);
     this.halaman.splice(ke, 0, h);
+    this.catatLog("Pindah Halaman", `Halaman ${i + 1} dipindah ke posisi ${ke + 1}`);
     this.kabari("struktur");
     return true;
   }
@@ -95,17 +119,19 @@ export class Dokumen {
       const h = this.halaman[i];
       if (h) h.putar = (((h.putar || 0) + derajat) % 360 + 360) % 360;
     }
+    this.catatLog("Putar Halaman", `Halaman ${ringkasRentang(indeksDaftar.map((i) => i + 1).sort((a, b) => a - b))}, ${derajat > 0 ? "+" : ""}${derajat}°`);
     this.kabari("struktur");
   }
 
   // ---------- tempelan (tanda tangan, gambar, teks) ----------
   // tempelan: { jenis: "gambar"|"teks", u, v, w, h, gambar?, teks?, ukuran?, warna? } dalam pecahan tampilan
-  tambahTempelan(indeksHalaman, tempelan, tanpaCatat) {
+  tambahTempelan(indeksHalaman, tempelan, tanpaCatat, ket) {
     const h = this.halaman[indeksHalaman];
     if (!h) return null;
     if (!tanpaCatat) this.catat();
     const t = Object.assign({ id: idBaru("tmp") }, tempelan);
     h.tempelan.push(t);
+    if (ket) this.catatLog(ket.aksi, ket.detail);
     this.kabari("tempelan");
     return t;
   }
@@ -139,18 +165,25 @@ export class Dokumen {
   }
 
   // ---------- nomor halaman ----------
-  aturNomor(opsi) {
+  aturNomor(opsi, ket) {
     this.catat();
     this.nomor = opsi ? Object.assign({}, NOMOR_BAWAAN, opsi) : null;
+    if (ket) this.catatLog(ket.aksi, ket.detail);
     this.kabari("tempelan");
   }
   teksNomor(urutan) { // urutan berbasis 0 dalam dokumen
-    if (!this.nomor) return null;
-    const mulai = Math.max(1, parseInt(this.nomor.mulai, 10) || 1);
-    if (urutan + 1 < mulai) return null;
-    return String(this.nomor.format)
-      .replace(/\{n\}/g, String(urutan + 1))
-      .replace(/\{total\}/g, String(this.jumlah));
+    const n = this.nomor;
+    if (!n) return null;
+    const h = this.halaman[urutan];
+    if (!h) return null;
+    if (n.target && !n.target.includes(h.id)) return null;
+    let nomor = urutan + 1;
+    if (n.awal) { // memakai nomor awal sendiri: dihitung dari halaman bernomor pertama
+      let peringkat = 0;
+      for (let k = 0; k < urutan; k++) if (!n.target || n.target.includes(this.halaman[k].id)) peringkat++;
+      nomor = n.awal + peringkat;
+    }
+    return susunTeksNomor(n.format, nomor, this.jumlah, n.gaya || "arab");
   }
 
   ringkasan() {

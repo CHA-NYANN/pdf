@@ -182,7 +182,7 @@ async function ujiPC() {
   try {
     await c.kirim("Page.addScriptToEvaluateOnNewDocument", { source: SUNTIK_PC });
     await c.buka(URL_APP, 2500);
-    cek("Beranda tampil dengan 9 kartu aksi", (await c.ev(`document.querySelectorAll('.kartu-aksi').length`)) === 9);
+    cek("Beranda tampil dengan 14 kartu aksi dalam 4 kategori", (await c.ev(`document.querySelectorAll('.kartu-aksi').length`)) === 14 && (await c.ev(`document.querySelectorAll('.kategori h2').length`)) === 5);
 
     // --- Buka PDF dari kartu Beranda
     await p.antre("CP_26.105.101.01.01.0072 Contoh.pdf");
@@ -416,7 +416,9 @@ async function ujiPC() {
     await c.klik('[data-aksi="beranda"]');
     await p.antre("foto.jpg", "ttd.png");
     await c.ev(`window.__antrian.splice(0, 2, window.__antrian.slice(0, 2).flat())`); // dua gambar dalam satu pilihan
-    await c.klik('[data-aksi-cepat="gambarpdf"]');
+    await c.klik('[data-aksi-cepat="berkaspdf"]');
+    await p.tunggu(`document.querySelectorAll('dialog[open] .daftar-gabung li').length===2`, 5000, "daftar berkas");
+    await p.tombolDialog("Buat PDF");
     await p.tunggu(`window.__lunpia.dok && window.__lunpia.dok.jumlah===2 && !document.getElementById('editorWadah').hidden`, 8000, "gambar ke PDF");
     n0 = await p.jumlahSimpan();
     await c.klik('[data-aksi="simpan"]');
@@ -557,13 +559,14 @@ async function ujiHP() {
     cek("Tidak ada galat JavaScript (HP)", c.galat.length === 0, c.galat);
     cek("Tidak ada pesan galat/peringatan di konsol (HP)", c.konsol.length === 0, c.konsol);
   } catch (e) {
-    cek("HP: langkah uji berjalan sampai selesai", false, e.message);
+    cek("HP: langkah uji berjalan sampai selesai", false, String(e.stack).split("\n").slice(0, 4).join(" / "));
     await c.foto("tes/foto/e2e-gagal-hp.png").catch(() => {});
     console.log("   galat halaman:", c.galat.slice(0, 3), "konsol:", c.konsol.slice(0, 3));
   } finally { c.tutup(); }
 }
 
-await ujiPC();
-await ujiHP();
+const cuma = process.argv[3];
+if (cuma !== "hp") await ujiPC();
+if (cuma !== "pc") await ujiHP();
 console.log(`\n${lulus} lulus, ${gagal} gagal`);
 process.exit(gagal ? 1 : 0);
