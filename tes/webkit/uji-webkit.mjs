@@ -192,6 +192,32 @@ try {
     cek("Berkas Terbaru (IndexedDB) tersimpan dan terbaca di WebKit", terbaru >= 1, terbaru);
   });
 
+  await bagian("Tanda tangan tersimpan di perangkat", async () => {
+    await bukaDokumen(contoh);
+    await p.tap('[data-aksi="ttd"]');
+    await pilihBerkas("[data-unggah]", f("ttd.png"));
+    await p.waitForSelector(".pratinjau-ttd img");
+    await p.tap("#f-ttd-simpan");
+    await tombolDialog("Tempel");
+    // tempelan muncul setelah penyimpanan selesai ditunggu aplikasi
+    await tunggu(() => window.__lunpia.dok.halaman[0].tempelan.length === 1);
+    const isiDb = await p.evaluate(`new Promise((r)=>{var q=indexedDB.open('lunpia'); q.onsuccess=()=>{var g=q.result.transaction('ttd').objectStore('ttd').getAll(); g.onsuccess=()=>r(g.result.map((x)=>[x.png && x.png.constructor.name, x.png && x.png.length, x.lebar, x.tinggi]));};})`);
+    cek("Penyimpanan tanda tangan berhasil di WebKit", isiDb.length === 1 && isiDb[0][1] > 0, isiDb);
+    await p.evaluate(`window.__lunpia.dok.adaPerubahan = false`);
+    await p.reload({ waitUntil: "load" });
+    await tidur(1500);
+    await bukaDokumen(contoh);
+    await p.tap('[data-aksi="ttd"]');
+    await p.waitForSelector("dialog[open] [data-simpanan]", { timeout: 5000 });
+    cek("Tanda tangan tersimpan terbaca lagi setelah muat ulang (IndexedDB di WebKit) dan terpilih", (await p.locator("dialog[open] [data-simpanan].dipilih").count()) === 1 && (await p.locator(".pratinjau-ttd img").count()) === 1);
+    cek("Dialog tanda tangan tidak melebar ke samping di layar iPhone", (await p.evaluate(`(function(){var d=document.querySelector('dialog[open]'); var b=d.getBoundingClientRect(); return b.left>=0 && b.right<=390 && d.scrollWidth<=Math.ceil(b.width)+1;})()`)) === true);
+    await p.screenshot({ path: path.join(FIX, "webkit-ttd.png") });
+    await tombolDialog("Tempel");
+    await tunggu(() => window.__lunpia.dok.halaman[0].tempelan.length === 1, null, 5000);
+    cek("Ditempel dengan satu ketukan", (await dok("d.halaman[0].tempelan.length")) === 1);
+    await p.evaluate(`window.__lunpia.dok.adaPerubahan = false`);
+  });
+
   cek("Tidak ada galat JavaScript di WebKit", galat.length === 0, galat);
   cek("Tidak ada pesan galat/peringatan konsol di WebKit (selain yang disengaja)", konsol.filter((x) => !/Berkas Excel lama|rusak atau terpotong/.test(x)).length === 0, konsol);
 } finally { await peramban.close(); }

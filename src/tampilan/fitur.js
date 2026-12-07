@@ -1,15 +1,16 @@
 // Dialog untuk setiap fitur: putar, pisah, gabung, nomor halaman, tanda tangan (manual dan otomatis), teks, gambar,
 // password, kunci, dan simpan.
 import { ikon } from "../ui/ikon.js";
-import { bukaDialog, esc, toast, muat, selesaiMuat, jeda, pesan } from "../ui/dialog.js";
+import { bukaDialog, konfirmasi, esc, toast, muat, selesaiMuat, jeda, pesan } from "../ui/dialog.js";
 import { bacaRentang, bacaKelompok, ringkasRentang } from "../inti/rentang.js";
 import { buatPdf, pdfDariGambar, IZIN_PENUH } from "../inti/buatpdf.js";
 import { kompresPdf, TINGKAT } from "../layanan/kompres.js";
 import { NOMOR_BAWAAN } from "../inti/dokumen.js";
 import { GAYA_NOMOR, CONTOH_AWAL, bacaNomorAwal, susunTeksNomor, formatAngka } from "../inti/nomor.js";
 import { ukuranTampil } from "../inti/geometri.js";
-import { pilihBerkas, simpanBerkas, simpanBanyak, namaDasar, ukuranTeks } from "../layanan/berkas.js";
+import { pilihBerkas, simpanBerkas, simpanBanyak, namaDasar, ukuranTeks, daftarTtd, simpanTtd, hapusTtd } from "../layanan/berkas.js";
 import { muatGambar, jenisGambar, olahTandaTangan, siapkanGambarPdf } from "../layanan/gambar.js";
+import { aksiBagikan, bagikan, bisaBagikan } from "../layanan/bagikan.js";
 
 const CM = 72 / 2.54; // poin per sentimeter
 
@@ -110,9 +111,10 @@ export class Fitur {
       selesaiMuat();
       const s = hasil.length === 1 ? await simpanBerkas(hasil[0].bytes, hasil[0].nama) : await simpanBanyak(hasil, awalan);
       if (!s) return;
-      if (hasil.length === 1) toast(`Tersimpan: ${s.nama}` + (s.cara === "unduh" ? " (folder Unduhan)" : ""), { jenis: "sukses" });
-      else if (s.cara === "folder") toast(`${s.jumlah} berkas tersimpan di folder ${s.folder}.`, { jenis: "sukses" });
-      else toast(`${s.jumlah} berkas dikemas dalam ${s.nama} (folder Unduhan).`, { jenis: "sukses" });
+      const aksi = aksiBagikan(hasil, (e) => this.app.galat("Tidak bisa membagikan", e));
+      if (hasil.length === 1) toast(`Tersimpan: ${s.nama}` + (s.cara === "unduh" ? " (folder Unduhan)" : ""), { jenis: "sukses", lama: 10000, aksi });
+      else if (s.cara === "folder") toast(`${s.jumlah} berkas tersimpan di folder ${s.folder}.`, { jenis: "sukses", lama: 10000, aksi });
+      else toast(`${s.jumlah} berkas dikemas dalam ${s.nama} (folder Unduhan).`, { jenis: "sukses", lama: 10000, aksi });
     } catch (e) { selesaiMuat(); this.app.galat("Gagal memisah PDF", e); }
   }
 
@@ -226,17 +228,33 @@ export class Fitur {
 
   // ---------- Tanda tangan: memilih dan menyiapkan gambar ----------
   async pilihTandaTangan(judul, infoKunci, tambahan) {
-    const isi = el(`${this.ttdSesi.length ? `<div class="isian"><span class="label" data-info="ttd-terpakai">Tanda tangan yang tadi dipakai</span>
-          <div class="ttd-sesi">${this.ttdSesi.map((t, i) => `<button type="button" class="ttd-pilih" data-sesi="${i}" aria-label="Pakai tanda tangan ${i + 1}"><img src="${t.url}" alt=""></button>`).join("")}</div></div>` : ""}
-      <div class="isian"><span class="label" data-info="ttd-berkas">Gambar tanda tangan</span>
+    let tersimpan = await daftarTtd();
+    const sesi = this.ttdSesi.filter((t) => !tersimpan.some((x) => x.url === t.url));
+    let bolehSimpan = false;
+    try { bolehSimpan = localStorage.getItem("lunpia.simpanTtd") === "ya"; } catch (e) { /* abaikan */ }
+    const isi = el(`${tersimpan.length ? `<div class="isian isian-tersimpan"><span class="label" data-info="ttd-tersimpan">Tersimpan di perangkat ini</span>
+          <div class="ttd-sesi">${tersimpan.map((t) => `<span class="ttd-simpanan"><button type="button" class="ttd-pilih" data-simpanan="${t.id}" aria-label="Pakai tanda tangan tersimpan"><img src="${t.url}" alt=""></button><button type="button" class="ttd-buang" data-hapus-ttd="${t.id}" aria-label="Hapus tanda tangan tersimpan" title="Hapus dari perangkat">${ikon("tutup")}</button></span>`).join("")}</div></div>` : ""}
+      ${sesi.length ? `<div class="isian"><span class="label" data-info="ttd-terpakai">Tanda tangan yang tadi dipakai</span>
+          <div class="ttd-sesi">${sesi.map((t, i) => `<button type="button" class="ttd-pilih" data-sesi="${i}" aria-label="Pakai tanda tangan ${i + 1}"><img src="${t.url}" alt=""></button>`).join("")}</div></div>` : ""}
+      <div class="isian"><span class="label" data-info="ttd-berkas">${tersimpan.length ? "Atau gambar lain" : "Gambar tanda tangan"}</span>
         <button type="button" class="tombol" data-unggah>${ikon("unduh", "putar-180")}<span>Pilih gambar (JPG/PNG)</span></button> <span class="nama-unggah bantu"></span></div>
       <label class="pilih-baris"><input type="checkbox" id="f-ttd-latar" checked> <span data-info="ttd-latar">Hapus latar putih</span></label>
       <div class="isian"><label for="f-ttd-teliti" data-info="ttd-ketelitian">Ketelitian hapus latar</label><input id="f-ttd-teliti" type="range" min="0" max="100" value="50"></div>
       <div class="pratinjau-ttd papan-catur"><span class="bantu">Belum ada gambar.</span></div>
+      <label class="pilih-baris baris-simpan-ttd"><input type="checkbox" id="f-ttd-simpan" ${bolehSimpan ? "checked" : ""}> <span data-info="ttd-simpan">Simpan di perangkat ini untuk dipakai lagi</span></label>
       ${tambahan || ""}<p class="galat" hidden></p>`);
     let sumber = null; // { img, nama }
     let hasil = null;  // { png, url, lebar, tinggi }
     const kotak = isi.querySelector(".pratinjau-ttd");
+    const barisSimpan = isi.querySelector(".baris-simpan-ttd");
+    // memilih tanda tangan (tersimpan atau sesi): kotak "simpan" disembunyikan bila sudah tersimpan
+    const pakai = (t, tombol, sudahTersimpan) => {
+      sumber = null; hasil = t;
+      isi.querySelectorAll(".ttd-pilih").forEach((x) => x.classList.toggle("dipilih", x === tombol));
+      kotak.innerHTML = `<img src="${t.url}" alt="Pratinjau tanda tangan">`;
+      barisSimpan.hidden = !!sudahTersimpan;
+      isi.querySelector(".galat").hidden = true;
+    };
     const olah = async () => {
       if (!sumber) return;
       hasil = await olahTandaTangan(sumber.img, { hapusLatar: isi.querySelector("#f-ttd-latar").checked, ketelitian: parseInt(isi.querySelector("#f-ttd-teliti").value, 10) });
@@ -246,7 +264,21 @@ export class Fitur {
     isi.addEventListener("input", (e) => { if (e.target.id === "f-ttd-teliti" || e.target.id === "f-ttd-latar") { clearTimeout(tunda); tunda = setTimeout(olah, 120); } });
     isi.addEventListener("click", async (e) => {
       const s = e.target.closest("[data-sesi]");
-      if (s) { sumber = null; hasil = this.ttdSesi[Number(s.dataset.sesi)]; isi.querySelectorAll(".ttd-pilih").forEach((x) => x.classList.toggle("dipilih", x === s)); kotak.innerHTML = `<img src="${hasil.url}" alt="">`; return; }
+      if (s) { pakai(sesi[Number(s.dataset.sesi)], s, false); return; }
+      const d = e.target.closest("[data-simpanan]");
+      if (d) { pakai(tersimpan.find((x) => x.id === d.dataset.simpanan), d, true); return; }
+      const h = e.target.closest("[data-hapus-ttd]");
+      if (h) {
+        const id = h.dataset.hapusTtd, t = tersimpan.find((x) => x.id === id);
+        if (!(await konfirmasi("Hapus tanda tangan tersimpan?", "Gambar ini dihapus dari perangkat. Tanda tangan yang sudah ditempel di dokumen tidak berubah.", { ya: "Hapus", bahaya: true }))) return;
+        await hapusTtd(id);
+        tersimpan = tersimpan.filter((x) => x.id !== id);
+        this.ttdSesi = this.ttdSesi.filter((x) => !t || x.url !== t.url);
+        h.closest(".ttd-simpanan").remove();
+        if (!tersimpan.length) { const bagian = isi.querySelector(".isian-tersimpan"); if (bagian) bagian.remove(); }
+        if (hasil && t && hasil.url === t.url) { hasil = null; kotak.innerHTML = `<span class="bantu">Belum ada gambar.</span>`; barisSimpan.hidden = false; }
+        return;
+      }
       if (e.target.closest("[data-unggah]")) {
         const [b] = await pilihBerkas({ jenis: "gambar" });
         if (!b) return;
@@ -257,14 +289,20 @@ export class Fitur {
           isi.querySelector(".nama-unggah").textContent = b.nama;
           isi.querySelectorAll(".ttd-pilih").forEach((x) => x.classList.remove("dipilih"));
           isi.querySelector(".galat").hidden = true;
+          barisSimpan.hidden = false;
           await olah();
         } catch (err) { const g = isi.querySelector(".galat"); g.textContent = err.message; g.hidden = false; }
       }
     });
+    if (tersimpan.length) pakai(tersimpan[0], isi.querySelector(".ttd-pilih"), true); // yang terakhir dipakai langsung terpilih
     const r = await bukaDialog({ judul, info: infoKunci, isi, lebar: "560px", tombol: [{ teks: "Batal", nilai: false }, { teks: "Tempel", jenis: "utama", nilai: true, sebelum: () => {
       if (!hasil) { const g = isi.querySelector(".galat"); g.textContent = "Pilih gambar tanda tangan dulu."; g.hidden = false; return false; }
     } }] });
     if (!r || !r.nilai) return null;
+    const sudahTersimpan = tersimpan.some((x) => x.url === hasil.url);
+    const mintaSimpan = isi.querySelector("#f-ttd-simpan").checked;
+    if (!sudahTersimpan) { try { localStorage.setItem("lunpia.simpanTtd", mintaSimpan ? "ya" : "tidak"); } catch (e) { /* abaikan */ } }
+    if (sudahTersimpan || mintaSimpan) await simpanTtd(hasil); // memperbarui urutan "terakhir dipakai"
     if (!this.ttdSesi.some((t) => t.url === hasil.url)) this.ttdSesi.unshift(Object.assign({ nama: sumber ? sumber.nama : "" }, hasil));
     this.ttdSesi = this.ttdSesi.slice(0, 6);
     const id = this.dok.daftarGambar(hasil.png, hasil.url, hasil.lebar, hasil.tinggi);
@@ -433,6 +471,27 @@ export class Fitur {
     await this.simpan({ enkripsi: { userPassword: "", ownerPassword: acakSandi(), permissions: izin }, akhiran: "_terkunci", pesanSukses: "Berkas terkunci tersimpan", catatan: { aksi: "Lock Document (Read-Only)", detail: `Cetak ${izin.printing ? "boleh" : "dilarang"}, salin ${izin.copying ? "boleh" : "dilarang"}` } });
   }
 
+  // ---------- Bagikan ----------
+  // PDF dibuat dulu, baru tombol "Bagikan" ditampilkan: lembar bagikan hanya boleh dibuka langsung dari ketukan.
+  async bagikanDokumen() {
+    const dok = this.dok;
+    if (!dok || dok.jumlah === 0) return;
+    const adaTtd = dok.halaman.some((h) => h.tempelan.some((t) => t.jenis === "gambar"));
+    const nama = namaDasar(dok.nama) + (adaTtd ? "_sign" : dok.adaPerubahan ? "_edit" : "") + ".pdf";
+    let bytes;
+    try {
+      muat("Menyiapkan PDF…");
+      await jeda();
+      bytes = (await buatPdf(dok, { judul: namaDasar(nama), petugas: this.app.petugas() })).bytes;
+      selesaiMuat();
+    } catch (e) { selesaiMuat(); this.app.galat("Gagal menyiapkan PDF", e); return; }
+    const daftar = [{ bytes, nama }];
+    if (!bisaBagikan(daftar)) { await pesan("Tidak bisa dibagikan langsung", "<p>Perangkat atau peramban ini tidak mendukung berbagi berkas. Simpan dulu, lalu kirim berkasnya dari aplikasi tujuan.</p>"); return; }
+    await bukaDialog({ judul: "Siap dibagikan", info: "alat-bagikan", isi: `<p>${ikon("berkas")} <strong>${esc(nama)}</strong> · ${ukuranTeks(bytes.length)}</p><p class="bantu">Pilih aplikasi tujuan (misalnya WhatsApp) setelah menekan Bagikan.</p>`, tombol: [{ teks: "Batal", nilai: false }, { teks: "Bagikan", jenis: "utama", nilai: true, sebelum: async () => {
+      try { return await bagikan(daftar); } catch (e) { this.app.galat("Tidak bisa membagikan", e); }
+    } }] });
+  }
+
   // ---------- Simpan ----------
   async simpan({ enkripsi = null, akhiran = null, pesanSukses = "Tersimpan", catatan = null } = {}) {
     const dok = this.dok;
@@ -474,7 +533,7 @@ export class Fitur {
         if (hasil.banyak) nama = nama.replace(/\.(png|jpe?g|zip)$/i, "") + ".zip";
         const s = await simpanBerkas(hasil.bytes, nama, hasil.mime);
         if (!s) return false;
-        toast(`Gambar tersimpan: ${s.nama}` + (s.cara === "unduh" ? " (folder Unduhan)" : ""), { jenis: "sukses", lama: 6000 });
+        toast(`Gambar tersimpan: ${s.nama}` + (s.cara === "unduh" ? " (folder Unduhan)" : ""), { jenis: "sukses", lama: 10000, aksi: aksiBagikan([{ bytes: hasil.bytes, nama: s.nama, mime: hasil.mime }], (e) => this.app.galat("Tidak bisa membagikan", e)) });
         return true;
       }
       muat("Menyiapkan PDF…");
@@ -495,7 +554,7 @@ export class Fitur {
       if (!s) return false;
       if (!enkripsi) dok.adaPerubahan = false;
       this.editor.perbaruiStatus();
-      toast(`${pesanSukses}: ${s.nama}` + (s.cara === "unduh" ? " (folder Unduhan)." : ".") + infoKompres, { jenis: "sukses", lama: 7000 });
+      toast(`${pesanSukses}: ${s.nama}` + (s.cara === "unduh" ? " (folder Unduhan)." : ".") + infoKompres, { jenis: "sukses", lama: 10000, aksi: aksiBagikan([{ bytes, nama: s.nama }], (e) => this.app.galat("Tidak bisa membagikan", e)) });
       if (hurufDiganti) toast(`${hurufDiganti} huruf khusus di teks tempelan diganti tanda tanya karena tidak didukung huruf PDF standar.`, { jenis: "peringatan", lama: 9000 });
       return true;
     } catch (e) { selesaiMuat(); this.app.galat("Gagal menyimpan", e); return false; }

@@ -146,20 +146,22 @@ export function ukuranTeks(byte) {
 }
 
 // ---------- Berkas Terbaru (IndexedDB) ----------
-const DB = "lunpia", STORE = "terbaru", MAKS = 8, MAKS_SALINAN = 15 * 1024 * 1024;
+const DB = "lunpia", STORE = "terbaru", STORE_TTD = "ttd", MAKS = 8, MAKS_SALINAN = 15 * 1024 * 1024, MAKS_TTD = 6;
 function db() {
   return new Promise((ok, gagal) => {
-    const r = indexedDB.open(DB, 1);
-    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "id" });
+    const r = indexedDB.open(DB, 2);
+    r.onupgradeneeded = () => {
+      for (const nama of [STORE, STORE_TTD]) if (!r.result.objectStoreNames.contains(nama)) r.result.createObjectStore(nama, { keyPath: "id" });
+    };
     r.onsuccess = () => ok(r.result);
     r.onerror = () => gagal(r.error);
   });
 }
-async function tx(mode, fn) {
+async function tx(mode, fn, toko = STORE) {
   const d = await db();
   return new Promise((ok, gagal) => {
-    const t = d.transaction(STORE, mode);
-    const s = t.objectStore(STORE);
+    const t = d.transaction(toko, mode);
+    const s = t.objectStore(toko);
     const hasil = fn(s);
     t.oncomplete = () => { ok(hasil && hasil.result !== undefined ? hasil.result : hasil); d.close(); };
     t.onerror = () => { gagal(t.error); d.close(); };
@@ -200,6 +202,29 @@ export async function bukaTerbaru(entri) {
   }
   if (entri.bytes) return { nama: entri.nama, ukuran: entri.ukuran, bytes: new Uint8Array(entri.bytes), handle: null };
   throw new Error("Salinan berkas ini tidak tersimpan (berkas terlalu besar). Silakan buka lewat tombol Buka PDF.");
+}
+
+// ---------- Tanda tangan dan paraf tersimpan di perangkat (hanya bila pengguna mencentangnya) ----------
+// Isi: { id, png: Uint8Array, url: data URL, lebar, tinggi, waktu: terakhir dipakai }. Yang terakhir dipakai di depan.
+export async function daftarTtd() {
+  try {
+    const semua = await tx("readonly", (s) => s.getAll(), STORE_TTD);
+    return (semua || []).sort((a, b) => b.waktu - a.waktu);
+  } catch (e) { return []; }
+}
+export async function simpanTtd({ png, url, lebar, tinggi }) {
+  try {
+    const lama = await daftarTtd();
+    const sama = lama.find((x) => x.url === url);
+    const entri = { id: sama ? sama.id : "s" + Date.now() + Math.random().toString(36).slice(2, 6), png, url, lebar, tinggi, waktu: Date.now() };
+    await tx("readwrite", (s) => s.put(entri), STORE_TTD);
+    const sisa = (await daftarTtd()).slice(MAKS_TTD);
+    if (sisa.length) await tx("readwrite", (s) => sisa.forEach((x) => s.delete(x.id)), STORE_TTD);
+    return true;
+  } catch (e) { return false; }
+}
+export async function hapusTtd(id) {
+  try { await tx("readwrite", (s) => (id ? s.delete(id) : s.clear()), STORE_TTD); } catch (e) { /* abaikan */ }
 }
 
 export const kemampuan = { bisaPilihFs, bisaSimpanFs, bisaFolder };

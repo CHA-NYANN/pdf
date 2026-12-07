@@ -9,7 +9,7 @@ const PX_PER_PT = 96 / 72;
 const ZOOM_MIN = 0.25, ZOOM_MAKS = 4;
 
 const ALAT = [
-  ["Berkas", [["beranda", "beranda", "Beranda"], ["buka", "buka", "Buka"], ["simpan", "simpan", "Simpan"], ["urung", "urung", "Urungkan"], ["ulang", "ulang", "Ulangi"], ["riwayat", "riwayat", "Riwayat"]]],
+  ["Berkas", [["beranda", "beranda", "Beranda"], ["buka", "buka", "Buka"], ["simpan", "simpan", "Simpan"], ["bagikan", "bagikan", "Bagikan"], ["urung", "urung", "Urungkan"], ["ulang", "ulang", "Ulangi"], ["riwayat", "riwayat", "Riwayat"]]],
   ["Halaman", [["putar", "putar", "Putar"], ["pisah", "pisah", "Pisah"], ["gabung", "gabung", "Gabung"], ["hapus", "hapus", "Hapus"], ["nomor", "nomor", "Nomor"]]],
   ["Penyunting", [["ttd", "ttd", "Tanda Tangan"], ["ttdotomatis", "ttdOtomatis", "TTD Otomatis"], ["teks", "teks", "Teks"], ["gambar", "gambar", "Gambar"]]],
   ["Keamanan", [["sandi", "kunciSandi", "Password"], ["kunci", "gembok", "Kunci"]]],
@@ -470,6 +470,7 @@ export class Editor {
     set("ulang", !this.dok.bisaUlang);
     const kosong = this.dok.jumlah === 0;
     set("simpan", kosong);
+    set("bagikan", kosong);
     ["putar", "pisah", "gabung", "hapus", "nomor", "teks", "gambar", "sandi", "kunci"].forEach((a) => set(a, kosong || !this.bolehUbah));
     ["ttd", "ttdotomatis"].forEach((a) => set(a, kosong || !this.bolehTandatangan));
     set("riwayat", kosong);

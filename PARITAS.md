@@ -14,7 +14,7 @@ Sumber pembanding: kode LUNPIA 2.2.4 dari pembuat sebelumnya. Semua fitur dipind
 | Hapus halaman (satu / rentang) | Ada | Bisa diurungkan |
 | Urungkan / ulangi | Ada | 60 langkah, tanpa menyalin seluruh PDF di memori |
 | Nomor halaman (angka, romawi, huruf, nomor awal, awalan/akhiran, rentang, 6 letak) | Ada | Pratinjau langsung di layar |
-| Tanda tangan manual dan otomatis | Ada | Ketelitian hapus latar bisa diatur; kotak dipangkas ke goresan |
+| Tanda tangan manual dan otomatis | Ada | Ketelitian hapus latar bisa diatur; kotak dipangkas ke goresan; (3.2) bisa disimpan di perangkat |
 | Teks (ukuran, warna) | Ada | Diedit langsung di halaman |
 | Password (AES-256) | Ada | Hanya mengatur pembukaan: tetap boleh dicetak/disalin |
 | Kunci (cetak/salin) | Ada | |

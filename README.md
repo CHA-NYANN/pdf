@@ -2,7 +2,13 @@
 
 Pengganti LUNPIA 2.2.4 (aplikasi Windows lama) dalam bentuk web/PWA. Semua berkas diproses di perangkat pengguna; tidak ada yang dikirim ke server.
 
-Fitur: buka, putar, pisah, gabung, hapus/pindah halaman, nomor halaman (angka/romawi/huruf), tanda tangan (manual dan otomatis), teks, gambar, berkas ke PDF, password, kunci, kompres, simpan sebagai PDF/JPG/PNG, QR Code (buat dan pindai), Ekstraksi Data (SQL/Excel), riwayat perubahan, izin berkas, berkas terbaru, urungkan/ulangi. Daftar lengkap dan perbaikannya: `PARITAS.md`. Setiap tombol punya tombol **i** berisi penjelasan (teksnya di `src/ui/info.js`).
+Fitur: buka, putar, pisah, gabung, hapus/pindah halaman, nomor halaman (angka/romawi/huruf), tanda tangan (manual dan otomatis), teks, gambar, berkas ke PDF, password, kunci, kompres, simpan sebagai PDF/JPG/PNG, QR Code (buat dan pindai), Ekstraksi Data (SQL/Excel), riwayat perubahan, izin berkas, berkas terbaru, urungkan/ulangi, tanda tangan tersimpan di perangkat, bagikan hasil dan terima berkas dari aplikasi lain. Daftar lengkap dan perbaikannya: `PARITAS.md`. Setiap tombol punya tombol **i** berisi penjelasan (teksnya di `src/ui/info.js`).
+
+## Tanda tangan tersimpan dan Bagikan
+
+- Tanda tangan/paraf disimpan di perangkat (IndexedDB) **hanya bila** pengguna mencentang "Simpan di perangkat ini" (bawaan tidak dicentang, karena PC bisa dipakai bersama). Paling banyak 6; bisa dihapus satu-satu di dialog atau semua lewat Pengaturan.
+- **Bagikan (keluar):** Web Share API. Tombolnya disembunyikan di perangkat yang tidak mendukung (termasuk aplikasi Windows).
+- **Terima (masuk):** Web Share Target untuk PWA/APK Android (`share_target` di manifest, ditangani `public/sw-bagikan.js`). iPhone tidak mendukung arah ini.
 
 ## Menjalankan
 
@@ -21,6 +27,8 @@ node tes/data.test.mjs     # Ekstraksi Data (SQL, Excel; dicek silang dengan ope
 node tes/fitur.test.mjs    # nomor bergaya, riwayat, teks ke PDF, prediktor gambar
 npm run tes:e2e    # Chrome sungguhan, mode PC dan HP (butuh preview di port 4173)
 node tes/e2e-fitur.mjs     # fitur tambahan di Chrome sungguhan (butuh Python, PIL, Poppler, ffmpeg)
+node tes/e2e-bagikan.mjs   # tanda tangan tersimpan dan Bagikan (keluar/masuk lewat service worker asli)
+cd tes/webkit && node uji-webkit.mjs   # mesin Safari, emulasi iPhone
 node tes/desktop.mjs                                   # aplikasi Windows dari folder desktop/
 LUNPIA_EXE=rilis/win-unpacked/LUNPIA.exe node tes/desktop.mjs   # hasil kemasan
 ```
@@ -40,4 +48,4 @@ Ukurannya ±115 MB, jadi diunggah ke GitHub Releases, bukan ke situs. Alamat und
 
 ## Pemasang Android
 
-Dibuat dengan Bubblewrap (Trusted Web Activity) setelah situs punya alamat tetap. APK diletakkan di `public/unduh/LUNPIA-Android.apk`, dan sidik jari kunci penandatangannya di `public/.well-known/assetlinks.json`. Berkas kunci (`*.keystore`) **jangan** dimasukkan ke repo.
+Dibuat dengan Bubblewrap (Trusted Web Activity). APK diunggah ke GitHub Releases (setiap rilis harus memuat pemasang Windows **dan** APK, karena tautan unduh memakai `releases/latest`). Pada `twa-manifest.json`, `shareTarget.params.files.accept` hanya boleh berisi tipe MIME. Sidik jari kunci penandatangannya di `public/.well-known/assetlinks.json`. Berkas kunci (`*.keystore`) **jangan** dimasukkan ke repo.

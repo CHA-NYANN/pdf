@@ -8,7 +8,8 @@ import { bukaDialog, konfirmasi, pesan, toast, muat, selesaiMuat, jeda, esc } fr
 import { Dokumen } from "./inti/dokumen.js";
 import { bacaKeywords } from "./inti/riwayat.js";
 import { bukaPdf, infoHalaman, bacaIzin, bacaKataKunci, SandiDiperlukan } from "./layanan/pdfjs.js";
-import { pilihBerkas, daftarTerbaru, catatTerbaru, hapusTerbaru, bukaTerbaru, ukuranTeks, kenaliBerkas } from "./layanan/berkas.js";
+import { pilihBerkas, daftarTerbaru, catatTerbaru, hapusTerbaru, bukaTerbaru, ukuranTeks, kenaliBerkas, daftarTtd, hapusTtd } from "./layanan/berkas.js";
+import { dukungBagikan, ambilBerkasDibagikan } from "./layanan/bagikan.js";
 import { jenisGambar } from "./layanan/gambar.js";
 import { buatQrPng } from "./layanan/qr.js";
 import { Editor, htmlEditor } from "./tampilan/editor.js";
@@ -65,6 +66,8 @@ class Aplikasi {
     this.gambarBeranda();
     this.pasangPeristiwaGlobal();
     mulaiInfo();
+    if (!dukungBagikan()) { const t = document.querySelector('.bilah-alat [data-aksi="bagikan"]'); if (t) (t.closest(".info-bungkus") || t).hidden = true; }
+    this.terimaDariAplikasiLain();
   }
 
   // ---------- nama petugas (dicatat di riwayat perubahan) ----------
@@ -86,6 +89,9 @@ class Aplikasi {
           <div class="pilih-tema" role="group" aria-label="Tema tampilan"><button type="button" data-tema-pilih="terang" aria-pressed="true">Terang</button><button type="button" data-tema-pilih="gelap" aria-pressed="false">Gelap</button></div></div>
         <label class="pengaturan-baris"><span class="pengaturan-label">Tombol penjelasan (i)<small>Tampilkan tombol i di setiap tombol</small></span>
           <input type="checkbox" class="saklar" role="switch" data-saklar-i ${this.tombolISembunyi() ? "" : "checked"}></label></section>
+      <section class="pengaturan-bagian"><h3>Tanda tangan tersimpan</h3>
+        <div class="pengaturan-baris"><span class="pengaturan-label"><span data-jumlah-ttd>Memeriksa…</span><small>Disimpan hanya di perangkat ini</small></span>
+          <button type="button" class="tombol kecil bahaya" data-hapus-semua-ttd disabled>${ikon("hapus")}<span>Hapus semua</span></button></div></section>
       ${window.lunpiaDesktop ? "" : `<section class="pengaturan-bagian"><h3>Pasang LUNPIA</h3>
         <p class="bantu">Pasang supaya bisa dibuka dari ikon di layar dan tetap berjalan tanpa internet.</p>
         <div class="pasang-tombol">
@@ -96,6 +102,19 @@ class Aplikasi {
         </div></section>`}`;
     pasangTema(isi);
     isi.querySelector("[data-saklar-i]").addEventListener("change", (e) => this.aturTombolI(!e.target.checked));
+    const jumlahTtd = async () => {
+      const n = (await daftarTtd()).length;
+      isi.querySelector("[data-jumlah-ttd]").textContent = n ? `${n} tanda tangan atau paraf` : "Belum ada";
+      isi.querySelector("[data-hapus-semua-ttd]").disabled = !n;
+    };
+    jumlahTtd();
+    isi.querySelector("[data-hapus-semua-ttd]").addEventListener("click", async () => {
+      if (!(await konfirmasi("Hapus semua tanda tangan tersimpan?", "Semua gambar tanda tangan dan paraf dihapus dari perangkat ini.", { ya: "Hapus semua", bahaya: true }))) return;
+      await hapusTtd(null);
+      this.fitur.ttdSesi = [];
+      await jumlahTtd();
+      toast("Tanda tangan tersimpan dihapus.", { jenis: "sukses" });
+    });
     isi.addEventListener("click", (e) => { const p = e.target.closest("[data-pasang]"); if (p) this.pasangAplikasi(p.dataset.pasang); });
     const dialog = bukaDialog({ judul: "Pengaturan", isi, tombol: [{ teks: "Selesai", jenis: "utama", nilai: true }] });
     this.perbaruiTombolPasang();
@@ -336,6 +355,7 @@ class Aplikasi {
       case "beranda": return this.tampil("beranda"); // dokumen tetap terbuka; bisa dilanjutkan dari Beranda
       case "buka": return this.bukaSatu();
       case "simpan": return f.simpan();
+      case "bagikan": return f.bagikanDokumen();
       case "urung": return this.dok && this.dok.urungkan();
       case "ulang": return this.dok && this.dok.ulangi();
       case "riwayat": return this.editor.bukaRiwayat();
@@ -422,6 +442,35 @@ class Aplikasi {
     toast("Unduhan dimulai. Buka berkasnya setelah selesai untuk memasang.", { jenis: "sukses" });
   }
 
+  // ---------- berkas yang diseret atau dibagikan ke LUNPIA ----------
+  terimaBerkas(daftar) {
+    const pdf = [], data = [], lain = [];
+    for (const b of daftar) {
+      if (/\.pdf$/i.test(b.nama) || b.tipe === "application/pdf" || kenaliBerkas(b.bytes).pdf) pdf.push(b);
+      else if (/\.(sql|xlsx|xls|xlsm)$/i.test(b.nama)) data.push(b);
+      else if (/\.txt$/i.test(b.nama) || jenisGambar(b.bytes)) lain.push(b);
+    }
+    if (pdf.length) {
+      if (this.dok && !document.getElementById("editorWadah").hidden) this.fitur.gabung({ berkasAwal: pdf });
+      else this.bukaBanyak(pdf, pdf.length > 1 ? "Gabungan.pdf" : pdf[0].nama);
+    } else if (data.length) {
+      this.tampil("data");
+      this.data.bukaBerkasDari(data[0]);
+    } else if (lain.length) this.alat.berkasKePdf(lain);
+    else toast("Berkas ini tidak dikenali. Yang bisa dibuka: PDF, gambar, teks (.txt), SQL, atau Excel (.xlsx).", { jenis: "peringatan" });
+  }
+
+  // "Bagikan -> LUNPIA" dari WhatsApp dan aplikasi lain (lihat public/sw-bagikan.js)
+  async terimaDariAplikasiLain() {
+    if (!new URLSearchParams(location.search).has("bagikan")) return;
+    history.replaceState(null, "", location.pathname);
+    try {
+      const daftar = await ambilBerkasDibagikan();
+      if (daftar.length) this.terimaBerkas(daftar);
+      else toast("Berkas yang dibagikan tidak terbaca. Coba bagikan sekali lagi.", { jenis: "peringatan", lama: 7000 });
+    } catch (e) { this.galat("Berkas yang dibagikan tidak bisa dibuka", e); }
+  }
+
   // ---------- peristiwa global ----------
   pasangPeristiwaGlobal() {
     window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); this.promptPasang = e; });
@@ -450,21 +499,9 @@ class Aplikasi {
       e.preventDefault();
       document.body.classList.remove("seret-aktif");
       if (document.querySelector("dialog[open]")) return;
-      const pdf = [], data = [], lain = [];
-      for (const f of e.dataTransfer.files) {
-        const berkas = { nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: null, tipe: f.type };
-        if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") pdf.push(berkas);
-        else if (/\.(sql|xlsx|xls|xlsm)$/i.test(f.name)) data.push(berkas);
-        else if (/\.txt$/i.test(f.name) || jenisGambar(berkas.bytes)) lain.push(berkas);
-      }
-      if (pdf.length) {
-        if (this.dok && !document.getElementById("editorWadah").hidden) this.fitur.gabung({ berkasAwal: pdf });
-        else this.bukaBanyak(pdf, pdf.length > 1 ? "Gabungan.pdf" : pdf[0].nama);
-      } else if (data.length) {
-        this.tampil("data");
-        this.data.bukaBerkasDari(data[0]);
-      } else if (lain.length) this.alat.berkasKePdf(lain);
-      else toast("Berkas ini tidak dikenali. Yang bisa diseret: PDF, gambar, teks (.txt), SQL, atau Excel (.xlsx).", { jenis: "peringatan" });
+      const daftar = [];
+      for (const f of e.dataTransfer.files) daftar.push({ nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: null, tipe: f.type });
+      this.terimaBerkas(daftar);
     });
     // dibuka lewat "Buka dengan LUNPIA" (aplikasi terpasang di PC)
     if ("launchQueue" in window) {

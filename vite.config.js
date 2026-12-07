@@ -28,8 +28,16 @@ export default defineConfig({
         // "Buka dengan LUNPIA" untuk berkas PDF setelah aplikasi dipasang di PC (Chrome/Edge)
         file_handlers: [{ action: "/", accept: { "application/pdf": [".pdf"] } }],
         launch_handler: { client_mode: "focus-existing" },
+        // "Bagikan -> LUNPIA" dari WhatsApp dan aplikasi lain (Android). Ditangani public/sw-bagikan.js.
+        share_target: {
+          action: "/bagikan",
+          method: "POST",
+          enctype: "multipart/form-data",
+          params: { files: [{ name: "berkas", accept: ["application/pdf", ".pdf", "image/jpeg", "image/png", "image/webp", ".jpg", ".jpeg", ".png", ".webp"] }] },
+        },
       },
       workbox: {
+        importScripts: ["sw-bagikan.js"],
         globPatterns: ["**/*.{js,mjs,css,html,png,svg,ico,pfb,ttf}"],
         globIgnores: ["**/unduh/**", "**/pdfjs/cmaps/**"],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,

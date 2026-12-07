@@ -10,6 +10,7 @@ import { jenisGambar, siapkanGambarPdf } from "../layanan/gambar.js";
 import { bukaPdf, bacaIzin, LABEL_IZIN, halamanKeBlob, gambarHalaman, SandiDiperlukan } from "../layanan/pdfjs.js";
 import { buatQrPng, pindaiGambar, mulaiKamera } from "../layanan/qr.js";
 import { kompresPdf, TINGKAT } from "../layanan/kompres.js";
+import { aksiBagikan } from "../layanan/bagikan.js";
 
 function el(html) { const d = document.createElement("div"); d.innerHTML = html; return d; }
 const persen = (a, b) => Math.round(((a - b) / a) * 100);
@@ -141,7 +142,7 @@ export class Alat {
       const bytes = new Uint8Array(await png.blob.arrayBuffer());
       const s = await simpanBerkas(bytes, `QR_${bersih}_LUNPIA.png`, "image/png");
       if (!s) return false;
-      toast(`QR Code tersimpan: ${s.nama}` + (s.cara === "unduh" ? " (folder Unduhan)" : ""), { jenis: "sukses" });
+      toast(`QR Code tersimpan: ${s.nama}` + (s.cara === "unduh" ? " (folder Unduhan)" : ""), { jenis: "sukses", lama: 10000, aksi: aksiBagikan([{ bytes, nama: s.nama, mime: "image/png" }], (e) => this.app.galat("Tidak bisa membagikan", e)) });
     } }] });
     if (png) URL.revokeObjectURL(png.url);
     return r;
@@ -252,7 +253,7 @@ export class Alat {
         const pesanHasil = hasil.lebihKecil
           ? `PDF dikompres: berkurang ${persen(hasil.awal, hasil.akhir)}% (${ukuranTeks(hasil.awal)} → ${ukuranTeks(hasil.akhir)}).`
           : `Berkas sudah sangat ringkas, jadi ukurannya tidak berubah (${ukuranTeks(hasil.awal)}). Salinan disimpan.`;
-        setTimeout(() => toast(pesanHasil + (s.cara === "unduh" ? " Tersimpan di folder Unduhan." : ""), { jenis: "sukses", lama: 9000 }), 100);
+        setTimeout(() => toast(pesanHasil + (s.cara === "unduh" ? " Tersimpan di folder Unduhan." : ""), { jenis: "sukses", lama: 10000, aksi: aksiBagikan([{ bytes: hasil.bytes, nama: s.nama }], (e) => this.app.galat("Tidak bisa membagikan", e)) }), 100);
       } catch (e) {
         d.querySelectorAll("button").forEach((b) => { b.disabled = false; });
         bilah.hidden = true;
