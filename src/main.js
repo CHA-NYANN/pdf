@@ -1,7 +1,7 @@
 // LUNPIA - Layanan Unit PDF Integrasi Akurat. Pengendali aplikasi: Beranda, membuka berkas, dan menghubungkan fitur.
 import "./gaya.css";
 import { pasangTema } from "./ui/tema.js";
-import { registerSW } from "virtual:pwa-register";
+import { pasangPembaruan, cekCangkangAndroid } from "./layanan/pembaruan.js";
 import { ikon } from "./ui/ikon.js";
 import { mulaiInfo } from "./ui/info.js";
 import { bukaDialog, konfirmasi, pesan, toast, muat, selesaiMuat, jeda, esc } from "./ui/dialog.js";
@@ -526,8 +526,6 @@ if (desktop) {
     app.bukaBanyak(b, b.length > 1 ? "Gabungan.pdf" : b[0].nama);
   });
 } else {
-  const perbarui = registerSW({
-    onNeedRefresh() { toast("Versi baru LUNPIA tersedia.", { aksi: { teks: "Muat ulang", fn: () => perbarui(true) }, lama: 120000 }); },
-    onOfflineReady() { toast("LUNPIA siap dipakai tanpa internet.", { jenis: "sukses", lama: 3000 }); },
-  });
+  pasangPembaruan(app);
+  cekCangkangAndroid(() => app.pasangAplikasi("android"));
 }
