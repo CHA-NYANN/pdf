@@ -3,6 +3,7 @@
 //    sendiri bila tidak ada yang bisa hilang; bila pengguna sedang bekerja, ditawarkan dulu.
 // 2) Cangkang APK (ikon, nama, "Bagikan -> LUNPIA") tidak bisa memasang diri sendiri di luar Play Store; bila sudah
 //    tertinggal, pengguna diberi tahu.
+// 3) Aplikasi Windows mengunduh versi barunya sendiri (desktop/main.cjs); di sini hanya pemberitahuannya.
 import { registerSW } from "virtual:pwa-register";
 import { toast } from "../ui/dialog.js";
 import { APK_TERBARU } from "../konfigurasi.js";
@@ -32,6 +33,18 @@ export function pasangPembaruan(app) {
         daftar.update().catch(() => {});
       });
     },
+  });
+}
+
+export function pembaruanWindows(app, desktop) {
+  if (!desktop.saatPembaruan) return;
+  desktop.saatPembaruan((versi) => {
+    const pasang = () => {
+      // pemasang menutup aplikasi, jadi pekerjaan harus sudah tersimpan
+      if (app.dok && app.dok.adaPerubahan) { toast("Simpan dulu perubahan Anda. Versi baru terpasang saat aplikasi ditutup.", { jenis: "peringatan", lama: 8000 }); return; }
+      desktop.pasangPembaruan();
+    };
+    toast(`LUNPIA ${versi} sudah diunduh. Terpasang sendiri saat aplikasi ditutup.`, { jenis: "sukses", aksi: { teks: "Pasang sekarang", fn: pasang }, lama: 60000 });
   });
 }
 

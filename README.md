@@ -14,7 +14,7 @@ Fitur: buka, putar, pisah, gabung, hapus/pindah halaman, nomor halaman (angka/ro
 
 - Isi aplikasi (situs, PWA, dan yang dibuka APK) memperbarui diri: versi baru dipasang sendiri bila aplikasi belum dipakai sejak dibuka; bila sedang bekerja, hanya ditawarkan (`src/layanan/pembaruan.js`).
 - Cangkang APK tidak bisa memasang diri di luar Play Store. Bila cangkangnya diganti (ikon, nama, kemampuan Android): naikkan `appVersionCode`, samakan `startUrl` `/?apk=<kode>` di `twa-manifest.json`, dan `APK_TERBARU` di `src/konfigurasi.js`; APK lama akan memberi tahu pengguna.
-- Aplikasi Windows belum memperbarui diri (pasang installer baru).
+- Aplikasi Windows (sejak 3.3.0) memeriksa GitHub Releases saat dibuka dan tiap 4 jam, mengunduh di latar belakang, lalu memasang saat ditutup (atau lewat tombol "Pasang sekarang"). Versi 3.2.0 ke bawah harus dipasang manual sekali.
 
 ## Menjalankan
 
@@ -35,6 +35,7 @@ npm run tes:e2e    # Chrome sungguhan, mode PC dan HP (butuh preview di port 417
 node tes/e2e-fitur.mjs     # fitur tambahan di Chrome sungguhan (butuh Python, PIL, Poppler, ffmpeg)
 node tes/e2e-bagikan.mjs   # tanda tangan tersimpan dan Bagikan (keluar/masuk lewat service worker asli)
 node tes/e2e-pembaruan.mjs # pembaruan otomatis dan pemberitahuan APK lama (setelah npm run build)
+node tes/desktop-update.mjs # pembaruan otomatis Windows: memasang aplikasi uji, memperbarui, lalu mencopotnya
 cd tes/webkit && node uji-webkit.mjs   # mesin Safari, emulasi iPhone
 node tes/desktop.mjs                                   # aplikasi Windows dari folder desktop/
 LUNPIA_EXE=rilis/win-unpacked/LUNPIA.exe node tes/desktop.mjs   # hasil kemasan
@@ -52,6 +53,17 @@ cd desktop && npm install && npm run kemas    # hasil: rilis/LUNPIA-Setup-Window
 ```
 
 Ukurannya ±115 MB, jadi diunggah ke GitHub Releases, bukan ke situs. Alamat unduhnya diisi di `src/konfigurasi.js` (`UNDUHAN.windows`). Pemasang belum ditandatangani sertifikat, jadi Windows SmartScreen akan menampilkan peringatan ("Info lebih lanjut" → "Tetap jalankan").
+
+## Terbit versi baru
+
+Naikkan versi di `package.json`, `desktop/package.json`, dan `src/konfigurasi.js`, kemas, lalu buat rilis GitHub bertag `v<versi>` yang berisi **empat** berkas:
+
+- `rilis/LUNPIA-Setup-Windows.exe`
+- `rilis/LUNPIA-Setup-Windows.exe.blockmap` (unduhan pembaruan jadi lebih kecil)
+- `rilis/latest.yml` (tanpa ini aplikasi Windows tidak tahu ada versi baru)
+- `LUNPIA-Android.apk` (tetap disertakan walau tidak berubah)
+
+Unggah sebagai draf dulu, terbitkan setelah keempatnya lengkap. Karena pembaruan Windows terpasang otomatis dan pemasangnya tidak bertanda tangan, akun GitHub pemilik repo harus memakai verifikasi dua langkah.
 
 ## Pemasang Android
 

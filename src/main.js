@@ -1,7 +1,7 @@
 // LUNPIA - Layanan Unit PDF Integrasi Akurat. Pengendali aplikasi: Beranda, membuka berkas, dan menghubungkan fitur.
 import "./gaya.css";
 import { pasangTema } from "./ui/tema.js";
-import { pasangPembaruan, cekCangkangAndroid } from "./layanan/pembaruan.js";
+import { pasangPembaruan, cekCangkangAndroid, pembaruanWindows } from "./layanan/pembaruan.js";
 import { ikon } from "./ui/ikon.js";
 import { mulaiInfo } from "./ui/info.js";
 import { bukaDialog, konfirmasi, pesan, toast, muat, selesaiMuat, jeda, esc } from "./ui/dialog.js";
@@ -521,6 +521,7 @@ window.__lunpia = app; // untuk pengujian otomatis
 const desktop = window.lunpiaDesktop; // ada bila berjalan sebagai aplikasi Windows (Electron, lihat folder desktop/)
 if (desktop) {
   // berkas di dalam paket aplikasi sudah tersedia tanpa internet; service worker tidak diperlukan
+  pembaruanWindows(app, desktop); // sebelum saatBukaBerkas, yang memberi tahu proses utama bahwa halaman siap
   desktop.saatBukaBerkas((daftar) => {
     const b = daftar.map((x) => ({ nama: x.nama, ukuran: x.ukuran, bytes: new Uint8Array(x.bytes), handle: null }));
     app.bukaBanyak(b, b.length > 1 ? "Gabungan.pdf" : b[0].nama);

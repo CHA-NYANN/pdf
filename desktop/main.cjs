@@ -1,6 +1,8 @@
 // LUNPIA untuk Windows: membungkus aplikasi web yang sama (folder app/, hasil build) dalam jendela Electron.
-// Semua berkas aplikasi ada di dalam paket, jadi berjalan tanpa internet. Pembaruan = pasang versi baru.
+// Semua berkas aplikasi ada di dalam paket, jadi berjalan tanpa internet. Bila ada internet, versi baru diambil
+// dari GitHub Releases di latar belakang dan terpasang sendiri saat aplikasi ditutup.
 const { app, BrowserWindow, protocol, net, dialog, shell, ipcMain, Menu } = require("electron");
+const { autoUpdater } = require("electron-updater");
 const path = require("path");
 const fs = require("fs");
 const { pathToFileURL } = require("url");
@@ -12,6 +14,23 @@ protocol.registerSchemesAsPrivileged([{ scheme: SKEMA, privileges: { standard: t
 let jendela = null;
 let rendererSiap = false;
 const antrean = []; // berkas PDF yang diminta dibuka sebelum halaman siap
+let versiSiap = null; // versi baru yang sudah selesai diunduh
+const SELANG_CEK = 4 * 60 * 60 * 1000;
+
+function kabariPembaruan() {
+  if (versiSiap && rendererSiap && jendela) jendela.webContents.send("pembaruan-siap", versiSiap);
+}
+
+function pasangPembaruan() {
+  if (!app.isPackaged) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on("update-downloaded", (info) => { versiSiap = info.version; kabariPembaruan(); });
+  autoUpdater.on("error", () => {}); // tanpa internet: diam saja, dicoba lagi nanti
+  const cek = () => { if (!versiSiap) autoUpdater.checkForUpdates().catch(() => {}); };
+  setTimeout(cek, 5000);
+  setInterval(cek, SELANG_CEK);
+}
 
 const berkasDariArgv = (argv) => argv.slice(1).filter((a) => /\.pdf$/i.test(a) && fs.existsSync(a));
 
@@ -42,7 +61,9 @@ function buatJendela() {
   jendela.loadURL(SKEMA + "://app/index.html");
 }
 
-ipcMain.on("siap", () => { rendererSiap = true; const d = antrean.splice(0); kirimBerkas(d); });
+ipcMain.on("siap", () => { rendererSiap = true; const d = antrean.splice(0); kirimBerkas(d); kabariPembaruan(); });
+// "Pasang sekarang": halaman hanya mengirim ini bila tidak ada perubahan yang belum disimpan
+ipcMain.on("pasang-pembaruan", () => { if (versiSiap) autoUpdater.quitAndInstall(true, true); });
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -62,6 +83,7 @@ if (!app.requestSingleInstanceLock()) {
     Menu.setApplicationMenu(null);
     antrean.push(...berkasDariArgv(process.argv));
     buatJendela();
+    pasangPembaruan();
   });
   app.on("window-all-closed", () => app.quit());
 }

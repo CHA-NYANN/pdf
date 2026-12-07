@@ -1,7 +1,7 @@
 {
   "name": "lunpia-desktop",
   "productName": "LUNPIA",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "LUNPIA - Layanan Unit PDF Integrasi Akurat",
   "author": "Balai Besar POM di Semarang",
   "private": true,
@@ -18,12 +18,37 @@
     "appId": "app.lunpia.desktop",
     "productName": "LUNPIA",
     "compression": "maximum",
-    "electronLanguages": ["id", "en-US"],
+    "electronLanguages": [
+      "id",
+      "en-US"
+    ],
     "copyright": "Balai Besar POM di Semarang",
-    "directories": { "output": "../rilis", "buildResources": "build" },
-    "files": ["main.cjs", "preload.cjs", "build/icon.png", "app/**/*"],
+    "directories": {
+      "output": "../rilis",
+      "buildResources": "build"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "CHA-NYANN",
+        "repo": "pdf"
+      }
+    ],
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "build/icon.png",
+      "app/**/*"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.png",
       "artifactName": "LUNPIA-Setup-Windows.${ext}"
     },
@@ -35,9 +60,21 @@
       "createStartMenuShortcut": true,
       "shortcutName": "LUNPIA",
       "uninstallDisplayName": "LUNPIA",
-      "installerLanguages": ["id_ID"],
+      "installerLanguages": [
+        "id_ID"
+      ],
       "language": "1057"
     },
-    "fileAssociations": [{ "ext": "pdf", "name": "Dokumen PDF", "description": "Dokumen PDF", "role": "Editor" }]
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "Dokumen PDF",
+        "description": "Dokumen PDF",
+        "role": "Editor"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
   }
 }

@@ -1,5 +1,5 @@
 // Pengaturan yang mudah diubah tanpa menyentuh kode lain.
-export const VERSI = "3.2.0";
+export const VERSI = "3.3.0";
 // versionCode APK Android paling baru. Naikkan HANYA bila cangkang APK diganti (ikon, nama, kemampuan Android);
 // perubahan tampilan/fitur web sampai ke APK sendiri tanpa unduh ulang.
 export const APK_TERBARU = 2;
