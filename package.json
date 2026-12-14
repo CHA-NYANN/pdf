@@ -1,7 +1,7 @@
 {
   "name": "lunpia-web",
   "private": true,
-  "version": "3.3.0",
+  "version": "3.4.0",
   "description": "LUNPIA - Layanan Unit PDF Integrasi Akurat (versi web/PWA)",
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "tes": "node tes/inti.test.mjs",
     "tes:e2e": "node tes/e2e.mjs && node tes/e2e-fitur.mjs",
-    "tes:semua": "node tes/inti.test.mjs && node tes/data.test.mjs && node tes/fitur.test.mjs"
+    "tes:semua": "node tes/inti.test.mjs && node tes/data.test.mjs && node tes/fitur.test.mjs && node tes/masukan.test.mjs"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",

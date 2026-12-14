@@ -16,6 +16,14 @@ Fitur: buka, putar, pisah, gabung, hapus/pindah halaman, nomor halaman (angka/ro
 - Cangkang APK tidak bisa memasang diri di luar Play Store. Bila cangkangnya diganti (ikon, nama, kemampuan Android): naikkan `appVersionCode`, samakan `startUrl` `/?apk=<kode>` di `twa-manifest.json`, dan `APK_TERBARU` di `src/konfigurasi.js`; APK lama akan memberi tahu pengguna.
 - Aplikasi Windows (sejak 3.3.0) memeriksa GitHub Releases saat dibuka dan tiap 4 jam, mengunduh di latar belakang, lalu memasang saat ditutup (atau lewat tombol "Pasang sekarang"). Versi 3.2.0 ke bawah harus dipasang manual sekali.
 
+## Masukan pengguna (laporan bug dan usulan fitur)
+
+Tombol **Masukan** (kepala dan kaki Beranda) mengirim isian form ke aplikasi web Apps Script di folder `masukan/`, yang menulisnya ke Google Sheet "Masukan LUNPIA" (kolom Status dan Catatan diisi pengelola). Yang dikirim hanya isian form, versi, dan jenis perangkat; berkas PDF tidak pernah ikut. Penerimanya membatasi panjang isian, 30 kiriman per 10 menit, dan menetralkan teks yang bisa dibaca Sheets sebagai rumus.
+
+- Alamat penerima diisi di `src/konfigurasi.js` (`MASUKAN_URL`). Kosong berarti tombolnya disembunyikan.
+- Ubah penerima: `cd masukan && clasp push`, lalu perbarui deployment yang **sama** (`clasp deploy -i <id>`) supaya alamatnya tidak berubah. `.clasp.json` tidak ikut repo.
+- Uji: `node tes/masukan.test.mjs` (penerima), `node tes/e2e-masukan.mjs` (form di Chrome, lihat komentar di berkasnya).
+
 ## Menjalankan
 
 ```

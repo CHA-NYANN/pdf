@@ -16,7 +16,8 @@ import { Editor, htmlEditor } from "./tampilan/editor.js";
 import { Fitur } from "./tampilan/fitur.js";
 import { Alat } from "./tampilan/alat.js";
 import { TampilanData, htmlData } from "./tampilan/data.js";
-import { VERSI, UNDUHAN } from "./konfigurasi.js";
+import { bukaMasukan, masukanAktif } from "./tampilan/masukan.js";
+import { VERSI, UNDUHAN, INSTANSI } from "./konfigurasi.js";
 
 // Beranda dikelompokkan seperti LUNPIA 2.x: [id, judul, ikon, [[aksi, ikon, judul, keterangan]]]
 const KATEGORI = [
@@ -130,6 +131,8 @@ class Aplikasi {
     el.innerHTML = `<header class="kepala-aplikasi">
         <div class="merek"><img src="/ikon/logo-lunpia.svg" alt="" width="40" height="40"><div><strong>LUNPIA</strong><span>Layanan Unit PDF Integrasi Akurat</span></div></div>
         <div class="kepala-aksi">
+          <div class="instansi" title="${INSTANSI}"><img src="/aset/bpom-logo.png" alt="Logo Badan POM"><span>${INSTANSI}</span></div>
+          ${masukanAktif() ? `<button type="button" class="tombol hantu tombol-masukan" data-masukan aria-label="Kirim masukan" title="Laporkan bug atau usulkan fitur">${ikon("masukan")}<span>Masukan</span></button>` : ""}
           <button type="button" class="ikon-tombol pengaturan" data-pengaturan aria-label="Pengaturan" title="Pengaturan">${ikon("pengaturan")}</button>
         </div>
       </header>
@@ -148,13 +151,17 @@ class Aplikasi {
             <button type="button" class="tombol kecil hantu" data-hapus-terbaru data-info="hapus-terbaru">${ikon("hapus")}<span>Hapus daftar</span></button></div>
           <div class="tabel-wadah"><table class="tabel-terbaru"><thead><tr><th>Nama berkas</th><th>Dibuka</th><th>Ukuran</th><th><span class="sr">Aksi</span></th></tr></thead><tbody><tr><td colspan="4" class="bantu">Memuat…</td></tr></tbody></table></div></section>
       </main>
-      <footer class="kaki-aplikasi"><div class="kaki-versi">LUNPIA v${VERSI}</div></footer>`;
+      <footer class="kaki-aplikasi">
+        ${masukanAktif() ? `<button type="button" class="tombol" data-masukan>${ikon("masukan")}<span>Laporkan bug atau usulkan fitur</span></button>` : ""}
+        <div class="kaki-instansi"><img src="/aset/bpom-logo.png" alt=""><span>${INSTANSI}</span></div>
+        <div class="kaki-versi">LUNPIA v${VERSI}</div></footer>`;
     pasangTema(el);
     this.pasangNavBawah(el);
     el.addEventListener("click", (e) => {
       const k = e.target.closest("[data-aksi-cepat]");
       if (k) return this.aksiCepat(k.dataset.aksiCepat);
       if (e.target.closest("[data-pengaturan]")) return this.bukaPengaturan();
+      if (e.target.closest("[data-masukan]")) return bukaMasukan(this.petugas());
       const ke = e.target.closest("[data-ke]");
       if (ke) { const t = document.getElementById(ke.dataset.ke); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
       if (e.target.closest("[data-lanjut]")) return this.tampil("editor");

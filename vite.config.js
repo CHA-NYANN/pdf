@@ -12,7 +12,7 @@ export default defineConfig({
         id: "/",
         name: "LUNPIA - Layanan Unit PDF Integrasi Akurat",
         short_name: "LUNPIA",
-        description: "Gabung, pisah, putar, nomor halaman, tanda tangan, password, dan kunci PDF. Semua diproses di perangkat.",
+        description: "Gabung, pisah, putar, nomor halaman, tanda tangan, password, dan kunci PDF. Semua diproses di perangkat. Balai Besar POM di Semarang.",
         lang: "id",
         start_url: "/",
         scope: "/",

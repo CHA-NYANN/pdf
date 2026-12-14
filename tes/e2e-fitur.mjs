@@ -575,7 +575,7 @@ async function ujiPC() {
       await c.ev(`window.__lunpia.tampil('beranda'); localStorage.removeItem('lunpia.tema'); localStorage.removeItem('lunpia.tombolI')`);
       await c.buka(URL_APP, 2000);
       cek("Pojok kanan atas hanya berisi ikon pengaturan (tema dan tombol pasang tidak lagi di luar)", (await c.ev(`document.querySelectorAll('.kepala-aplikasi [data-pengaturan]').length`)) === 1 && (await c.ev(`document.querySelectorAll('.kepala-aplikasi .pilih-tema').length`)) === 0 && (await c.ev(`document.querySelectorAll('[data-pasang]').length`)) === 0);
-      cek("Footer hanya memuat versi, tanpa 'Balai Besar POM di Semarang'", (await c.ev(`document.querySelector('.kaki-aplikasi').textContent.trim()`)) === "LUNPIA v" + VERSI, await c.ev(`document.querySelector('.kaki-aplikasi').textContent.trim()`));
+      cek("Footer memuat identitas Balai Besar POM di Semarang dan versi (permintaan mentor 2026-12-14)", (await c.ev(`document.querySelector('.kaki-instansi').textContent.trim() + '|' + document.querySelector('.kaki-versi').textContent.trim()`)) === "Balai Besar POM di Semarang|LUNPIA v" + VERSI, await c.ev(`document.querySelector('.kaki-aplikasi').textContent.trim()`));
       await c.klik("[data-pengaturan]");
       await p.tunggu(`!!document.querySelector('dialog[open] .pengaturan-bagian')`, 4000, "dialog pengaturan");
       await c.foto("tes/foto/e2e-fitur-pengaturan.png");

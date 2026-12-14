@@ -1,9 +1,13 @@
 // Pengaturan yang mudah diubah tanpa menyentuh kode lain.
-export const VERSI = "3.3.0";
+export const VERSI = "3.4.0";
 // versionCode APK Android paling baru. Naikkan HANYA bila cangkang APK diganti (ikon, nama, kemampuan Android);
 // perubahan tampilan/fitur web sampai ke APK sendiri tanpa unduh ulang.
 export const APK_TERBARU = 2;
 export const INSTANSI = "Balai Besar POM di Semarang";
+
+// Alamat penerima form "Masukan" (aplikasi web Apps Script, lihat folder masukan/). Kosong = tombol Masukan disembunyikan.
+// VITE_MASUKAN_URL hanya dipakai uji browser untuk mengarahkan form ke server tiruan.
+export const MASUKAN_URL = import.meta.env?.VITE_MASUKAN_URL || "https://script.google.com/macros/s/AKfycbx6cixkW1l5RLOyg3GoUfgQPxTfSba5U4AyXJT7PRVXjIrdSw3Az1NCqqXlgcSSiwUU/exec";
 
 // Tautan berkas pemasang.
 // - Alamat di situs sendiri (mis. "/unduh/LUNPIA-Android.apk"): berkasnya diletakkan di public/unduh/ (maks. ±100 MB).

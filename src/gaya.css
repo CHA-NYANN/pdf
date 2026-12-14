@@ -758,3 +758,23 @@ details.menu .ikon { width: 14px; height: 14px; }
 .qr-iphone img { width: 112px; height: 112px; flex: none; border-radius: 6px; image-rendering: pixelated; background: #fff; }
 .qr-iphone span { color: var(--redup); font-size: 13.5px; }
 
+
+/* ---------- Identitas instansi dan form Masukan ---------- */
+.instansi { display: flex; align-items: center; gap: 8px; margin-right: 6px; padding-right: 12px; border-right: 1px solid var(--garis); }
+.instansi img, .kaki-instansi img { display: block; width: auto; border-radius: 6px; background: #fff; padding: 3px; }
+.instansi img { height: 40px; }
+.instansi span { max-width: 15ch; font-size: 12.5px; font-weight: 650; line-height: 1.25; }
+.kaki-instansi { display: flex; align-items: center; gap: 10px; font-weight: 650; color: var(--teks); }
+.kaki-instansi img { height: 44px; }
+.jenis-masukan { display: flex; flex-wrap: wrap; gap: 8px; }
+.jenis-masukan label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; border: 1px solid var(--garis); border-radius: 10px; cursor: pointer; }
+.jenis-masukan label:has(input:checked) { border-color: var(--primer); background: var(--primer-muda); font-weight: 650; }
+.jenis-masukan input { width: 16px; height: 16px; margin: 0; accent-color: var(--primer); }
+.form-masukan textarea { min-height: 110px; }
+.masukan-dua { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+@media (max-width: 600px) {
+  .instansi { margin-right: 0; padding-right: 6px; }
+  .instansi img { height: 34px; }
+  .instansi span { display: none; }
+  .masukan-dua { grid-template-columns: 1fr; }
+}
