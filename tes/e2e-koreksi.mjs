@@ -39,7 +39,11 @@ async function siapkan(opsi) {
   const c = await bukaChrome(opsi);
   await c.kirim("Page.addScriptToEvaluateOnNewDocument", { source: SUNTIK_PC });
   await c.buka(URL_APP, 1800);
-  return { c, p: pembantu(c) };
+  for (let i = 0; i < 150 && !(await c.ev("!!window.__lunpia")); i++) await tidur(100); // situs hidup lebih lambat dari pratinjau lokal
+  const p = pembantu(c), buka = p.bukaDokumen;
+  // muat pertama di situs hidup (pekerja pdf.js diunduh) bisa lebih dari 10 detik
+  p.bukaDokumen = (nama) => buka(nama).catch(() => p.tunggu(`window.__lunpia.dok && window.__lunpia.dok.nama===${JSON.stringify(nama)} && document.querySelectorAll('.lembar.siap').length>=1`, 90000, "dokumen terbuka " + nama).then(p.tutupToast));
+  return { c, p };
 }
 const lembarKe = (c, n, pemilik = ".ruang") => c.ev(`(function(){var l=document.querySelectorAll('${pemilik} .lembar')[${n}]; var r=l.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height};})()`);
 // seret menurut koordinat halaman dalam poin (halaman uji 595 x 842)
