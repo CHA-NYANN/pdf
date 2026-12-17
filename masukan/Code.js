@@ -69,10 +69,11 @@ function bersih_(v, maks) {
   return String(v === undefined || v === null ? "" : v).replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "").trim().slice(0, maks);
 }
 
-// Teks yang diawali = + - @ akan dibaca Sheets sebagai rumus: diberi tanda kutip supaya tetap teks.
+// Teks yang diawali = + - @ akan dibaca Sheets sebagai rumus, dan yang hanya berisi angka bertitik (versi "3.4.0") dibaca
+// sebagai tanggal: keduanya diberi tanda kutip supaya tetap teks.
 function teks_(v, maks) {
   var s = bersih_(v, maks);
-  return /^[=+\-@]/.test(s) ? "'" + s : s;
+  return /^[=+\-@]/.test(s) || /^\d[\d\s.,:\/-]*$/.test(s) ? "'" + s : s;
 }
 
 function tolak_(pesan) {

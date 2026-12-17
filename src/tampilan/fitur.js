@@ -9,7 +9,7 @@ import { NOMOR_BAWAAN } from "../inti/dokumen.js";
 import { GAYA_NOMOR, CONTOH_AWAL, bacaNomorAwal, susunTeksNomor, formatAngka } from "../inti/nomor.js";
 import { ukuranTampil } from "../inti/geometri.js";
 import { pilihBerkas, simpanBerkas, simpanBanyak, namaDasar, ukuranTeks, daftarTtd, simpanTtd, hapusTtd } from "../layanan/berkas.js";
-import { muatGambar, jenisGambar, olahTandaTangan, siapkanGambarPdf } from "../layanan/gambar.js";
+import { muatGambar, jenisGambar, olahTandaTangan, siapkanGambarPdf, gabungTtdTeks } from "../layanan/gambar.js";
 import { aksiBagikan, bagikan, bisaBagikan } from "../layanan/bagikan.js";
 
 const CM = 72 / 2.54; // poin per sentimeter
@@ -21,11 +21,18 @@ function acakSandi() {
 }
 
 function el(html) { const d = document.createElement("div"); d.innerHTML = html; return d; }
+// "2026-12-17" -> "17 Desember 2026"
+function tanggalPanjang(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || "");
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "";
+}
+function hariIni() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
 
 export class Fitur {
   constructor(app) {
     this.app = app;
     this.ttdSesi = []; // tanda tangan yang sudah diunggah selama aplikasi dibuka: { png, url, lebar, tinggi, nama }
+    this.ttdKet = { nama: "", pakaiTanggal: false }; // nama/tanggal terakhir, hanya selama aplikasi dibuka (PC bisa dipakai bersama)
   }
   get dok() { return this.app.dok; }
   get editor() { return this.app.editor; }
@@ -241,26 +248,35 @@ export class Fitur {
       <label class="pilih-baris"><input type="checkbox" id="f-ttd-latar" checked> <span data-info="ttd-latar">Hapus latar putih</span></label>
       <div class="isian"><label for="f-ttd-teliti" data-info="ttd-ketelitian">Ketelitian hapus latar</label><input id="f-ttd-teliti" type="range" min="0" max="100" value="50"></div>
       <div class="pratinjau-ttd papan-catur"><span class="bantu">Belum ada gambar.</span></div>
+      <div class="kisi-2"><div class="isian"><label for="f-ttd-nama" data-info="ttd-nama">Nama di bawahnya</label><input id="f-ttd-nama" type="text" maxlength="80" placeholder="Kosong = tanpa nama" autocomplete="off" value="${esc(this.ttdKet.nama)}"></div>
+        <div class="isian"><label class="pilih-baris"><input type="checkbox" id="f-ttd-pakai-tgl" ${this.ttdKet.pakaiTanggal ? "checked" : ""}> <span data-info="ttd-tanggal">Tambahkan tanggal</span></label><input id="f-ttd-tgl" type="date" aria-label="Tanggal" value="${hariIni()}"></div></div>
       <label class="pilih-baris baris-simpan-ttd"><input type="checkbox" id="f-ttd-simpan" ${bolehSimpan ? "checked" : ""}> <span data-info="ttd-simpan">Simpan di perangkat ini untuk dipakai lagi</span></label>
       ${tambahan || ""}<p class="galat" hidden></p>`);
     let sumber = null; // { img, nama }
     let hasil = null;  // { png, url, lebar, tinggi }
     const kotak = isi.querySelector(".pratinjau-ttd");
     const barisSimpan = isi.querySelector(".baris-simpan-ttd");
+    // nama lalu tanggal, sesuai urutan yang tertulis di bawah tanda tangan
+    const keterangan = () => [isi.querySelector("#f-ttd-nama").value.trim(), isi.querySelector("#f-ttd-pakai-tgl").checked ? tanggalPanjang(isi.querySelector("#f-ttd-tgl").value) : ""].filter(Boolean);
+    const tampilPratinjau = () => {
+      if (!hasil) return;
+      kotak.innerHTML = `<div class="ttd-pratinjau-isi"><img src="${hasil.url}" alt="Pratinjau tanda tangan">${keterangan().map((t) => `<span class="ttd-ket">${esc(t)}</span>`).join("")}</div>`;
+    };
     // memilih tanda tangan (tersimpan atau sesi): kotak "simpan" disembunyikan bila sudah tersimpan
     const pakai = (t, tombol, sudahTersimpan) => {
       sumber = null; hasil = t;
       isi.querySelectorAll(".ttd-pilih").forEach((x) => x.classList.toggle("dipilih", x === tombol));
-      kotak.innerHTML = `<img src="${t.url}" alt="Pratinjau tanda tangan">`;
+      tampilPratinjau();
       barisSimpan.hidden = !!sudahTersimpan;
       isi.querySelector(".galat").hidden = true;
     };
     const olah = async () => {
       if (!sumber) return;
       hasil = await olahTandaTangan(sumber.img, { hapusLatar: isi.querySelector("#f-ttd-latar").checked, ketelitian: parseInt(isi.querySelector("#f-ttd-teliti").value, 10) });
-      kotak.innerHTML = `<img src="${hasil.url}" alt="Pratinjau tanda tangan">`;
+      tampilPratinjau();
     };
     let tunda = null;
+    isi.addEventListener("input", (e) => { if (["f-ttd-nama", "f-ttd-pakai-tgl", "f-ttd-tgl"].includes(e.target.id)) tampilPratinjau(); });
     isi.addEventListener("input", (e) => { if (e.target.id === "f-ttd-teliti" || e.target.id === "f-ttd-latar") { clearTimeout(tunda); tunda = setTimeout(olah, 120); } });
     isi.addEventListener("click", async (e) => {
       const s = e.target.closest("[data-sesi]");
@@ -305,8 +321,11 @@ export class Fitur {
     if (sudahTersimpan || mintaSimpan) await simpanTtd(hasil); // memperbarui urutan "terakhir dipakai"
     if (!this.ttdSesi.some((t) => t.url === hasil.url)) this.ttdSesi.unshift(Object.assign({ nama: sumber ? sumber.nama : "" }, hasil));
     this.ttdSesi = this.ttdSesi.slice(0, 6);
-    const id = this.dok.daftarGambar(hasil.png, hasil.url, hasil.lebar, hasil.tinggi);
-    return { id, rasio: hasil.tinggi / hasil.lebar, el: isi };
+    this.ttdKet = { nama: isi.querySelector("#f-ttd-nama").value.trim(), pakaiTanggal: isi.querySelector("#f-ttd-pakai-tgl").checked };
+    const ket = keterangan();
+    const jadi = await gabungTtdTeks(hasil, ket); // yang disimpan di perangkat tetap tanda tangannya saja
+    const id = this.dok.daftarGambar(jadi.png, jadi.url, jadi.lebar, jadi.tinggi);
+    return { id, rasio: jadi.tinggi / jadi.lebar, ket, el: isi };
   }
 
   // ukuran tanda tangan dalam pecahan halaman tampilan, lebar tetap dalam cm (sama di semua halaman)
@@ -323,7 +342,7 @@ export class Fitur {
     const i = this.aktif();
     const h = this.dok.halaman[i];
     const k = this.kotakTtd(h, 4, p.rasio, 0.72, 0.82);
-    const t = this.dok.tambahTempelan(i, Object.assign({ jenis: "gambar", gambar: p.id }, k), false, { aksi: "Tanda Tangan Manual", detail: `Halaman ${i + 1}` });
+    const t = this.dok.tambahTempelan(i, Object.assign({ jenis: "gambar", gambar: p.id }, k), false, { aksi: "Tanda Tangan Manual", detail: `Halaman ${i + 1}${p.ket.length ? ", " + p.ket.join(", ") : ""}` });
     this.editor.pilihTempelan(t.id);
     toast(`Tanda tangan ditempel di halaman ${i + 1}. Geser untuk memindah, tarik pojok kanan bawah untuk mengubah ukuran.`, { lama: 7000 });
   }
@@ -355,7 +374,7 @@ export class Fitur {
       const k = this.kotakTtd(h, lebarCm, p.rasio, Math.max(tepi, Math.min(1 - tepi, cu)), Math.max(tepi, Math.min(1 - tepi, cv)));
       dok.tambahTempelan(n - 1, Object.assign({ jenis: "gambar", gambar: p.id }, k), true);
     }
-    dok.catatLog("Tanda Tangan Otomatis", `Halaman ${ringkasRentang(b.halaman)}, lebar ${lebarCm} cm`);
+    dok.catatLog("Tanda Tangan Otomatis", `Halaman ${ringkasRentang(b.halaman)}, lebar ${lebarCm} cm${p.ket.length ? ", " + p.ket.join(", ") : ""}`);
     toast(`Tanda tangan ditempel di ${b.halaman.length} halaman (${ringkasRentang(b.halaman)}).`, { jenis: "sukses", aksi: { teks: "Urungkan", fn: () => dok.urungkan() } });
   }
 
@@ -388,13 +407,17 @@ export class Fitur {
     this.dok.catat();
     for (const n of tujuan) {
       const h = this.dok.halaman[n - 1];
-      const t = ukuranTampil(h.box, this.dok.sudut(h));
-      const w = Math.min(0.9, lebarPt / t.w), hh = Math.min(0.9, tinggiPt / t.h);
-      const salinan = Object.assign({}, c.tempelan, { u: Math.max(0, Math.min(1 - w, cu - w / 2)), v: Math.max(0, Math.min(1 - hh, cv - hh / 2)), w, h: hh });
+      let salinan;
+      if (c.tempelan.jenis === "teks") salinan = Object.assign({}, c.tempelan); // teks: pojok kiri atas yang sama, ukuran huruf tetap
+      else {
+        const t = ukuranTampil(h.box, this.dok.sudut(h));
+        const w = Math.min(0.9, lebarPt / t.w), hh = Math.min(0.9, tinggiPt / t.h);
+        salinan = Object.assign({}, c.tempelan, { u: Math.max(0, Math.min(1 - w, cu - w / 2)), v: Math.max(0, Math.min(1 - hh, cv - hh / 2)), w, h: hh });
+      }
       delete salinan.id;
       this.dok.tambahTempelan(n - 1, salinan, true);
     }
-    this.dok.catatLog("Salin Tanda Tangan", `Dari halaman ${c.halaman + 1} ke halaman ${ringkasRentang(tujuan)}`);
+    this.dok.catatLog(c.tempelan.jenis === "teks" ? "Salin Teks" : "Salin Tanda Tangan", `Dari halaman ${c.halaman + 1} ke halaman ${ringkasRentang(tujuan)}`);
     toast(`Disalin ke ${tujuan.length} halaman.`, { jenis: "sukses", aksi: { teks: "Urungkan", fn: () => this.dok.urungkan() } });
   }
 

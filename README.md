@@ -2,7 +2,7 @@
 
 Pengganti LUNPIA 2.2.4 (aplikasi Windows lama) dalam bentuk web/PWA. Semua berkas diproses di perangkat pengguna; tidak ada yang dikirim ke server.
 
-Fitur: buka, putar, pisah, gabung, hapus/pindah halaman, nomor halaman (angka/romawi/huruf), tanda tangan (manual dan otomatis), teks, gambar, berkas ke PDF, password, kunci, kompres, simpan sebagai PDF/JPG/PNG, QR Code (buat dan pindai), Ekstraksi Data (SQL/Excel), riwayat perubahan, izin berkas, berkas terbaru, urungkan/ulangi, tanda tangan tersimpan di perangkat, bagikan hasil dan terima berkas dari aplikasi lain. Daftar lengkap dan perbaikannya: `PARITAS.md`. Setiap tombol punya tombol **i** berisi penjelasan (teksnya di `src/ui/info.js`).
+Fitur: buka, putar, pisah, gabung, hapus/pindah halaman, nomor halaman (angka/romawi/huruf), tanda tangan (manual dan otomatis, bisa dengan nama dan tanggal), teks, gambar, koreksi (coret, garis bawah, stabilo), bandingkan dua halaman, berkas ke PDF, password, kunci, kompres, simpan sebagai PDF/JPG/PNG, QR Code (buat dan pindai), Ekstraksi Data (SQL/Excel), riwayat perubahan, izin berkas, berkas terbaru, urungkan/ulangi, tanda tangan tersimpan di perangkat, bagikan hasil dan terima berkas dari aplikasi lain. Daftar lengkap dan perbaikannya: `PARITAS.md`. Setiap tombol punya tombol **i** berisi penjelasan (teksnya di `src/ui/info.js`).
 
 ## Tanda tangan tersimpan dan Bagikan
 
@@ -41,6 +41,7 @@ node tes/data.test.mjs     # Ekstraksi Data (SQL, Excel; dicek silang dengan ope
 node tes/fitur.test.mjs    # nomor bergaya, riwayat, teks ke PDF, prediktor gambar
 npm run tes:e2e    # Chrome sungguhan, mode PC dan HP (butuh preview di port 4173)
 node tes/e2e-fitur.mjs     # fitur tambahan di Chrome sungguhan (butuh Python, PIL, Poppler, ffmpeg)
+node tes/e2e-koreksi.mjs   # coret/garis bawah/stabilo, tanda tangan bernama, bandingkan dua halaman (butuh preview dan Poppler)
 node tes/e2e-bagikan.mjs   # tanda tangan tersimpan dan Bagikan (keluar/masuk lewat service worker asli)
 node tes/e2e-pembaruan.mjs # pembaruan otomatis dan pemberitahuan APK lama (setelah npm run build)
 node tes/desktop-update.mjs # pembaruan otomatis Windows: memasang aplikasi uji, memperbarui, lalu mencopotnya

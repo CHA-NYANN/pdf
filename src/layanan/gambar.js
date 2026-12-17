@@ -99,3 +99,29 @@ export async function olahTandaTangan(img, { hapusLatar = true, ketelitian = 50,
   const png = new Uint8Array(await blob.arrayBuffer());
   return { png, url: akhir.toDataURL("image/png"), lebar: pw, tinggi: ph };
 }
+
+// Tanda tangan dengan nama dan/atau tanggal di bawahnya, dijadikan SATU gambar: bisa digeser, diubah ukurannya, dan
+// disalin ke banyak halaman sebagai satu kesatuan. ttd = { png, url, lebar, tinggi }, baris = daftar tulisan.
+export async function gabungTtdTeks(ttd, baris) {
+  const teks = (baris || []).map((s) => String(s || "").trim()).filter(Boolean);
+  if (!teks.length) return ttd;
+  const img = new Image();
+  await new Promise((ok, gagal) => { img.onload = ok; img.onerror = () => gagal(new Error("Gambar tanda tangan tidak bisa dibaca.")); img.src = ttd.url; });
+  const W = Math.max(800, ttd.lebar);
+  const tinggiTtd = Math.round((ttd.tinggi * W) / ttd.lebar);
+  const huruf = Math.round(W * 0.085), jarak = Math.round(huruf * 1.3), tepi = Math.round(huruf * 0.2);
+  const k = document.createElement("canvas");
+  k.width = W; k.height = tinggiTtd + tepi + teks.length * jarak;
+  const ctx = k.getContext("2d");
+  ctx.drawImage(img, 0, 0, W, tinggiTtd);
+  ctx.fillStyle = "#000000"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  teks.forEach((t, i) => {
+    let px = huruf; // nama yang panjang dikecilkan supaya muat selebar tanda tangan
+    const pakai = () => { ctx.font = `${px}px Helvetica, Arial, sans-serif`; };
+    pakai();
+    while (px > 8 && ctx.measureText(t).width > W * 0.98) { px -= 2; pakai(); }
+    ctx.fillText(t, W / 2, tinggiTtd + tepi + i * jarak);
+  });
+  const blob = await new Promise((ok) => k.toBlob(ok, "image/png"));
+  return { png: new Uint8Array(await blob.arrayBuffer()), url: k.toDataURL("image/png"), lebar: k.width, tinggi: k.height };
+}

@@ -1,7 +1,8 @@
 // Membuat berkas PDF hasil dari model Dokumen: urutan halaman, putaran, tanda tangan/gambar/teks, nomor halaman,
 // dan (bila diminta) password atau kunci izin. Berjalan sepenuhnya di perangkat pengguna.
-import { PDFDocument, StandardFonts, rgb, degrees } from "@cantoo/pdf-lib";
+import { PDFDocument, StandardFonts, rgb, degrees, BlendMode } from "@cantoo/pdf-lib";
 import { kotakKeGambar, keRuangPdf, ukuranTampil, normalSudut } from "./geometri.js";
+import { garisTanda, TEBAL_GARIS, KEPEKATAN_STABILO } from "./tanda.js";
 import { entriBaru, tulisKeywords } from "./riwayat.js";
 
 // Izin penuh untuk PDF berkata sandi: sandi hanya mengatur siapa yang boleh MEMBUKA. (pdf-lib melarang semua tindakan bila izin
@@ -120,6 +121,12 @@ export async function buatPdf(dok, opsi) {
         }
         const k = kotakKeGambar(box, sudut, t);
         hal.drawImage(img, { x: k.x, y: k.y, width: k.width, height: k.height, rotate: degrees(k.rotate) });
+      } else if (t.jenis === "stabilo") {
+        const k = kotakKeGambar(box, sudut, t);
+        hal.drawRectangle({ x: k.x, y: k.y, width: k.width, height: k.height, rotate: degrees(k.rotate), color: warnaRgb(t.warna), opacity: KEPEKATAN_STABILO, blendMode: BlendMode.Multiply });
+      } else if (t.jenis === "coret" || t.jenis === "garisbawah") {
+        const [u1, v1, u2, v2] = garisTanda(t);
+        hal.drawLine({ start: keRuangPdf(box, sudut, u1, v1), end: keRuangPdf(box, sudut, u2, v2), thickness: TEBAL_GARIS, color: warnaRgb(t.warna) });
       } else if (t.jenis === "teks") {
         const ukuran = t.ukuran || 12;
         const aman = amankanTeks(font, t.teks || "");

@@ -17,6 +17,10 @@ const b = p.baris[1];
 cek("teks yang diawali = + - @ tidak menjadi rumus", [b[2], b[3], b[4], b[5]].every((s) => s.startsWith("'")), JSON.stringify(b));
 
 p = muatPenerima();
+p.kirim({ ...contoh, nama: "0812345", unit: "OBASKK" });
+cek("versi dan angka tetap teks (tidak menjadi tanggal), tulisan biasa apa adanya", p.baris[1][6] === "'3.4.0" && p.baris[1][4] === "'0812345" && p.baris[1][5] === "OBASKK" && p.baris[1][7] === "Peramban, Windows", JSON.stringify(p.baris[1]));
+
+p = muatPenerima();
 cek("jenis tidak dikenal ditolak", p.kirim({ ...contoh, jenis: "toString" }).ok === false && p.baris.length === 0);
 cek("isi terlalu pendek ditolak", p.kirim({ ...contoh, isi: "  abc   " }).ok === false && p.baris.length === 0);
 cek("bukan JSON ditolak tanpa galat", p.kirimMentah("halo").ok === false && p.baris.length === 0);

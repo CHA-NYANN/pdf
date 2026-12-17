@@ -358,6 +358,7 @@ class Aplikasi {
   async aksi(a) {
     const f = this.fitur;
     if (!this.boleh(a)) { toast("Berkas ini dikunci pemiliknya: tindakan ini tidak diizinkan. Lihat izin di pemberitahuan atas.", { jenis: "peringatan", lama: 6000 }); return; }
+    if (["teks", "gambar", "ttd", "ttdotomatis"].includes(a)) this.editor.aturMode(null); // kembali ke mode geser supaya tempelannya bisa dipindah
     switch (a) {
       case "beranda": return this.tampil("beranda"); // dokumen tetap terbuka; bisa dilanjutkan dari Beranda
       case "buka": return this.bukaSatu();
@@ -375,6 +376,8 @@ class Aplikasi {
       case "ttdotomatis": return f.ttdOtomatis();
       case "teks": return f.teks();
       case "gambar": return f.gambar();
+      case "koreksi": return this.editor.aturMode(this.editor.mode ? null : this.editor.alatTerakhir);
+      case "banding": return this.editor.banding.alih();
       case "sandi": return f.sandi();
       case "kunci": return f.kunci();
     }
@@ -492,6 +495,7 @@ class Aplikasi {
       if (!editorTampil || !this.dok) return;
       if (ctrl && e.key.toLowerCase() === "s") { e.preventDefault(); this.fitur.simpan(); }
       else if (ketik) return;
+      else if (e.key === "Escape" && this.editor.mode) { e.preventDefault(); this.editor.aturMode(null); }
       else if (ctrl && !e.shiftKey && e.key.toLowerCase() === "z") { e.preventDefault(); this.dok.urungkan(); }
       else if (ctrl && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))) { e.preventDefault(); this.dok.ulangi(); }
       else if (ctrl && (e.key === "=" || e.key === "+")) { e.preventDefault(); this.editor.aturZoom(this.editor.zoom * 1.2); }

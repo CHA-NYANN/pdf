@@ -75,7 +75,7 @@ async function jalankan(hp) {
     cek("terkirim: form tertutup", await tunggu(`!document.querySelector('dialog[open] .form-masukan')`));
     const baris = penerima.baris[penerima.baris.length - 1];
     cek("tepat satu baris masuk walau tombol ditekan dua kali", penerima.baris.length === (sebelum || 1) + 1, `${sebelum} -> ${penerima.baris.length}`);
-    cek("isi baris sesuai form", baris[1] === "Usulan fitur" && baris[2] === "Gabung PDF" && /urutkan berkas/.test(baris[3]) && baris[4] === "Penguji Uji" && baris[5] === "Teranapza" && /^\d+\.\d+\.\d+$/.test(baris[6]), JSON.stringify(baris));
+    cek("isi baris sesuai form", baris[1] === "Usulan fitur" && baris[2] === "Gabung PDF" && /urutkan berkas/.test(baris[3]) && baris[4] === "Penguji Uji" && baris[5] === "Teranapza" && /^'\d+\.\d+\.\d+$/.test(baris[6]), JSON.stringify(baris));
     cek("jenis perangkat ikut tercatat", hp ? /layar 390x/.test(baris[7]) : /Peramban, Windows, layar 1366x/.test(baris[7]), baris[7]);
     const terakhir = kiriman[kiriman.length - 1];
     cek("dikirim sebagai text/plain (tanpa preflight)", /^text\/plain/.test(terakhir.tipe), terakhir.tipe);
