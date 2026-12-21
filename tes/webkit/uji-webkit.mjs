@@ -218,6 +218,33 @@ try {
     await p.evaluate(`window.__lunpia.dok.adaPerubahan = false`);
   });
 
+  await bagian("Gambar bebas dan huruf teks", async () => {
+    await bukaDokumen(contoh);
+    await p.tap('[data-aksi="bentuk"]');
+    await tunggu(() => !document.querySelector('[data-bilah="bentuk"]').hidden);
+    const muat = await p.evaluate(`(function(){var b=document.querySelector('[data-bilah="bentuk"]'), r=b.getBoundingClientRect(); return b.scrollWidth-b.clientWidth<=1 && r.left>=0 && r.right<=390;})()`);
+    cek("Bilah gambar bebas muat di layar iPhone", muat);
+    const kotak = await p.evaluate(`(function(){var r=document.querySelector('.ruang .lembar').getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height};})()`);
+    await p.tap('[data-bentuk="kotak"]');
+    const x0 = kotak.x + kotak.w * 0.2, y0 = kotak.y + kotak.h * 0.3, x1 = kotak.x + kotak.w * 0.7, y1 = kotak.y + kotak.h * 0.5;
+    await p.mouse.move(x0, y0); await p.mouse.down(); await p.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 }); await p.mouse.move(x1, y1, { steps: 4 }); await p.mouse.up();
+    await tidur(400);
+    cek("Kotak tergambar (WebKit)", (await dok("d.halaman[0].tempelan.length")) === 1 && (await dok("d.halaman[0].tempelan[0].jenis")) === "kotak");
+    const garis = await p.evaluate(`(function(){var s=document.querySelector('.tempel.bentuk .garis-bentuk'); var c=window.getComputedStyle(s); var r=document.querySelector('.tempel.bentuk').getBoundingClientRect(); return {stroke:c.stroke, lebar:parseFloat(c.strokeWidth), kotak:[r.width,r.height]};})()`);
+    cek("SVG kotak digambar dengan warna dan tebal garis (WebKit)", /rgb\(209, 26, 42\)|#d11a2a/i.test(garis.stroke) && garis.lebar > 0 && garis.kotak[0] > 20, garis);
+    const hit = await p.evaluate(`(function(){var r=document.querySelector('.tempel.bentuk').getBoundingClientRect(); var dalam=document.elementFromPoint(r.left+r.width/2, r.top+r.height/2); var tepi=document.elementFromPoint(r.left+r.width/2, r.top+2); return {dalam: !!dalam.closest('.tempel.bentuk'), tepi: !!(tepi && tepi.closest('.tempel.bentuk'))};})()`);
+    cek("Hanya garis kotak yang menerima sentuhan, bagian dalam tembus (WebKit)", hit.dalam === false && hit.tepi === true, hit);
+    await p.tap('[data-bentuk="selesai"]');
+    await p.tap('[data-aksi="teks"]');
+    await tidur(400);
+    await p.evaluate(`document.activeElement && document.activeElement.blur()`);
+    await p.selectOption('.alat-tempel [data-ubah="font"]', "Courier");
+    await tidur(250);
+    const huruf = await p.evaluate(`(function(){var e=document.querySelector('.ruang .tempel.teks'); return getComputedStyle(e).fontFamily;})()`);
+    cek("Pilihan huruf Courier dipakai di layar (WebKit)", /Courier/i.test(huruf), huruf);
+    await p.evaluate(`window.__lunpia.dok.adaPerubahan = false`);
+  });
+
   cek("Tidak ada galat JavaScript di WebKit", galat.length === 0, galat);
   cek("Tidak ada pesan galat/peringatan konsol di WebKit (selain yang disengaja)", konsol.filter((x) => !/Berkas Excel lama|rusak atau terpotong/.test(x)).length === 0, konsol);
 } finally { await peramban.close(); }

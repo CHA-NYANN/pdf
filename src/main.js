@@ -45,7 +45,7 @@ const KATEGORI = [
   ]],
 ];
 
-const PERLU_UBAH = ["putar", "pisah", "gabung", "hapus", "nomor", "teks", "gambar", "sandi", "kunci"];
+const PERLU_UBAH = ["putar", "pisah", "gabung", "hapus", "nomor", "teks", "gambar", "sandi", "kunci", "bentuk"];
 const PERLU_TTD = ["ttd", "ttdotomatis"];
 
 class IzinDitolak extends Error {}
@@ -376,7 +376,8 @@ class Aplikasi {
       case "ttdotomatis": return f.ttdOtomatis();
       case "teks": return f.teks();
       case "gambar": return f.gambar();
-      case "koreksi": return this.editor.aturMode(this.editor.mode ? null : this.editor.alatTerakhir);
+      case "koreksi": return this.editor.alihKoreksi();
+      case "bentuk": return this.editor.alihBentuk();
       case "banding": return this.editor.banding.alih();
       case "sandi": return f.sandi();
       case "kunci": return f.kunci();

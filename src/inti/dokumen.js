@@ -6,6 +6,7 @@ import { susunTeksNomor } from "./nomor.js";
 import { entriBaru, MAKS_ENTRI } from "./riwayat.js";
 import { ringkasRentang } from "./rentang.js";
 import { adalahTanda, putarTanda } from "./tanda.js";
+import { adalahBentuk, putarBentuk } from "./bentuk.js";
 
 let urutId = 0;
 export const idBaru = (awalan) => awalan + "-" + Date.now().toString(36) + "-" + (++urutId).toString(36);
@@ -120,14 +121,17 @@ export class Dokumen {
       const h = this.halaman[i];
       if (!h) continue;
       h.putar = (((h.putar || 0) + derajat) % 360 + 360) % 360;
-      for (const t of h.tempelan) if (adalahTanda(t)) Object.assign(t, putarTanda(t, derajat)); // tanda koreksi ikut tulisannya
+      for (const t of h.tempelan) {
+        if (adalahTanda(t)) Object.assign(t, putarTanda(t, derajat)); // tanda koreksi ikut tulisannya
+        else if (adalahBentuk(t)) Object.assign(t, putarBentuk(t, derajat)); // gambar bebas (pena, panah, kotak) ikut isi halaman
+      }
     }
     this.catatLog("Putar Halaman", `Halaman ${ringkasRentang(indeksDaftar.map((i) => i + 1).sort((a, b) => a - b))}, ${derajat > 0 ? "+" : ""}${derajat}°`);
     this.kabari("struktur");
   }
 
   // ---------- tempelan (tanda tangan, gambar, teks) ----------
-  // tempelan: { jenis: "gambar"|"teks"|"coret"|"garisbawah"|"stabilo", u, v, w, h, gambar?, teks?, ukuran?, warna?, arah? } dalam pecahan tampilan
+  // tempelan: { jenis: "gambar"|"teks"|"coret"|"garisbawah"|"stabilo"|"pena"|"garis"|"panah"|"kotak"|"elips", u, v, w, h, gambar?, teks?, ukuran?, font?, tebal?, miring?, warna?, arah?, titik?, tebalGaris? } dalam pecahan tampilan
   tambahTempelan(indeksHalaman, tempelan, tanpaCatat, ket) {
     const h = this.halaman[indeksHalaman];
     if (!h) return null;

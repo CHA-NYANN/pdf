@@ -6,6 +6,8 @@ import { gambarHalaman, pdfjsLib } from "../layanan/pdfjs.js";
 import { ukuranTampil } from "../inti/geometri.js";
 import { letakNomor, DASAR_TEKS } from "../inti/buatpdf.js";
 import { ALAT_TANDA, adalahTanda, TEBAL_GARIS } from "../inti/tanda.js";
+import { ALAT_BENTUK, adalahBentuk, buatBentuk, svgBentuk, warnaAman, WARNA_BENTUK, TEBAL_BAWAAN, PILIHAN_TEBAL } from "../inti/bentuk.js";
+import { KELUARGA_HURUF, keluargaAman, gayaHuruf } from "../inti/huruf.js";
 import { PanelBanding, htmlBanding } from "./banding.js";
 
 const PX_PER_PT = 96 / 72;
@@ -14,7 +16,7 @@ const ZOOM_MIN = 0.25, ZOOM_MAKS = 4;
 const ALAT = [
   ["Berkas", [["beranda", "beranda", "Beranda"], ["buka", "buka", "Buka"], ["simpan", "simpan", "Simpan"], ["bagikan", "bagikan", "Bagikan"], ["urung", "urung", "Urungkan"], ["ulang", "ulang", "Ulangi"], ["riwayat", "riwayat", "Riwayat"]]],
   ["Halaman", [["putar", "putar", "Putar"], ["pisah", "pisah", "Pisah"], ["gabung", "gabung", "Gabung"], ["hapus", "hapus", "Hapus"], ["nomor", "nomor", "Nomor"], ["banding", "banding", "Bandingkan"]]],
-  ["Penyunting", [["ttd", "ttd", "Tanda Tangan"], ["ttdotomatis", "ttdOtomatis", "TTD Otomatis"], ["teks", "teks", "Teks"], ["gambar", "gambar", "Gambar"], ["koreksi", "coret", "Koreksi"]]],
+  ["Penyunting", [["ttd", "ttd", "Tanda Tangan"], ["ttdotomatis", "ttdOtomatis", "TTD Otomatis"], ["teks", "teks", "Teks"], ["gambar", "gambar", "Gambar"], ["koreksi", "coret", "Koreksi"], ["bentuk", "bentuk", "Gambar Bebas"]]],
   ["Keamanan", [["sandi", "kunciSandi", "Password"], ["kunci", "gembok", "Kunci"]]],
 ];
 
@@ -35,7 +37,10 @@ export function htmlLapisan(dok, i, s, ukur, { terpilih = null, interaktif = tru
       bagian.push(`<div class="tempel gambar${pilih}"${id} style="${kotak()}"><img src="${g ? g.url : ""}" alt="" draggable="false">${pegangan}</div>`);
     } else if (tp.jenis === "teks") {
       const px = (tp.ukuran || 12) * s;
-      bagian.push(`<div class="tempel teks${pilih}"${id} style="${pos}font-size:${px.toFixed(2)}px;color:${esc(tp.warna || "#000000")}"><div class="teks-isi">${esc(tp.teks || "")}</div></div>`);
+      // garis dasar tiap huruf di layar sudah dipakai sebagai dasarTeks() saat PDF dibuat, jadi tidak perlu digeser
+      bagian.push(`<div class="tempel teks${pilih}"${id} style="${pos}font-size:${px.toFixed(2)}px;color:${esc(tp.warna || "#000000")};${gayaHuruf(tp)}"><div class="teks-isi">${esc(tp.teks || "")}</div></div>`);
+    } else if (adalahBentuk(tp)) {
+      bagian.push(`<div class="tempel bentuk ${tp.jenis}${pilih}"${id} style="${kotak()}">${svgBentuk(tp, t, s)}${pegangan}</div>`);
     } else if (adalahTanda(tp)) {
       bagian.push(`<div class="tempel tanda ${tp.jenis} arah-${tp.arah || 0}${pilih}"${id} style="${kotak()}--warna:${esc(tp.warna || ALAT_TANDA[tp.jenis].warna)};--tebal:${Math.max(1, TEBAL_GARIS * s).toFixed(2)}px">${pegangan}</div>`);
     }
@@ -54,10 +59,20 @@ export function htmlLapisan(dok, i, s, ukur, { terpilih = null, interaktif = tru
 
 // bilah kecil yang muncul selama mode koreksi
 function htmlBilahKoreksi() {
-  return `<div class="bilah-koreksi" role="toolbar" aria-label="Alat koreksi" hidden>
+  return `<div class="bilah-koreksi" data-bilah="tanda" role="toolbar" aria-label="Alat koreksi" hidden>
     ${Object.entries(ALAT_TANDA).map(([k, a]) => `<button type="button" class="tombol kecil" data-tanda="${k}" aria-pressed="false" aria-label="${a.nama}" title="${a.nama}">${ikon(k === "garisbawah" ? "garisBawah" : k)}<span>${a.nama}</span></button>`).join("")}
     <label class="warna-koreksi" data-info="koreksi-warna" data-info-letak="sebaris"><input type="color" data-warna aria-label="Warna tanda"></label>
     <button type="button" class="tombol kecil utama" data-tanda="selesai">Selesai</button></div>`;
+}
+
+// bilah kecil untuk gambar bebas (pena, garis, panah, kotak, elips)
+function htmlBilahBentuk() {
+  const ikonAlat = { pena: "pena", garis: "garisLurus", panah: "panah", kotak: "kotak", elips: "elips" };
+  return `<div class="bilah-koreksi bilah-bentuk" data-bilah="bentuk" role="toolbar" aria-label="Alat gambar bebas" hidden>
+    ${Object.entries(ALAT_BENTUK).map(([k, a]) => `<button type="button" class="tombol kecil" data-bentuk="${k}" aria-pressed="false" aria-label="${a.nama}" title="${a.nama}">${ikon(ikonAlat[k])}<span>${a.nama}</span></button>`).join("")}
+    <label class="warna-koreksi" data-info="bentuk-warna" data-info-letak="sebaris"><input type="color" data-bentuk-warna aria-label="Warna garis"></label>
+    <label class="mini" data-info="bentuk-tebal" data-info-letak="sebaris"><select data-bentuk-tebal aria-label="Tebal garis">${PILIHAN_TEBAL.map(([n, l]) => `<option value="${n}">${l}</option>`).join("")}</select></label>
+    <button type="button" class="tombol kecil utama" data-bentuk="selesai">Selesai</button></div>`;
 }
 
 export function htmlEditor() {
@@ -72,6 +87,7 @@ export function htmlEditor() {
       <div class="ruang" tabindex="-1"><div class="daftar-halaman"></div></div>
       ${htmlBanding()}
       ${htmlBilahKoreksi()}
+      ${htmlBilahBentuk()}
       <aside class="panel-riwayat" hidden aria-label="Riwayat perubahan">
         <header><strong>Riwayat Perubahan</strong><button type="button" class="ikon-tombol kecil" data-riwayat="tutup" aria-label="Tutup riwayat">${ikon("tutup")}</button></header>
         <label class="riwayat-petugas">Nama petugas <input type="text" data-petugas placeholder="Nama Anda" autocomplete="name" data-info="riwayat-petugas" data-info-letak="sebaris"></label>
@@ -101,9 +117,12 @@ export class Editor {
     this.terpilih = null; // id tempelan
     this.elHalaman = new Map(); // id halaman -> { el, kanvas, lapisan, digambar: "skala|sudut", tugas }
     this.pan = false;
-    this.mode = null; // null, atau "coret" | "garisbawah" | "stabilo"
+    this.mode = null; // null, atau "coret" | "garisbawah" | "stabilo" | "pena" | "garis" | "panah" | "kotak" | "elips"
     this.warnaTanda = Object.fromEntries(Object.entries(ALAT_TANDA).map(([k, a]) => [k, a.warna]));
     this.alatTerakhir = "coret";
+    this.bentukTerakhir = "pena";
+    this.warnaBentuk = WARNA_BENTUK;
+    this.tebalBentuk = TEBAL_BAWAAN;
     this.ruang = akar.querySelector(".ruang");
     this.daftar = akar.querySelector(".daftar-halaman");
     this.amati = new IntersectionObserver((es) => this.saatTerlihat(es), { root: this.ruang, rootMargin: "800px 0px", threshold: [0, 0.01] });
@@ -266,16 +285,23 @@ export class Editor {
       const t = c.tempelan;
       const salin = `<button type="button" class="tombol kecil" data-tempel-aksi="salin" data-info="tempelan-salin">${ikon("salin")}<span>Salin ke halaman lain</span></button>`;
       const warna = `<label class="mini" data-info="tempelan-warna">Warna <input type="color" value="${esc(t.warna || "#000000")}" data-ubah="warna"></label>`;
+      const huruf = `<label class="mini" data-info="tempelan-huruf">Huruf <select data-ubah="font">${Object.entries(KELUARGA_HURUF).map(([k, f]) => `<option value="${k}"${keluargaAman(t.font) === k ? " selected" : ""}>${f.nama}</option>`).join("")}</select></label>`
+        + `<label class="mini gaya-huruf tebal" title="Tebal" data-info="tempelan-gaya"><input type="checkbox" data-ubah="tebal"${t.tebal ? " checked" : ""} aria-label="Tebal"><span>B</span></label>`
+        + `<label class="mini gaya-huruf miring" title="Miring" data-info="tempelan-gaya"><input type="checkbox" data-ubah="miring"${t.miring ? " checked" : ""} aria-label="Miring"><span>I</span></label>`;
+      const tebalGaris = `<label class="mini" data-info="bentuk-tebal">Tebal <select data-ubah="tebalGaris">${PILIHAN_TEBAL.map(([n, l]) => `<option value="${n}"${Math.abs((t.tebalGaris || TEBAL_BAWAAN) - n) < 0.01 ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
       bilah.innerHTML = (t.jenis === "teks"
-        ? `<label class="mini" data-info="tempelan-ukuran">Ukuran <input type="number" min="4" max="96" step="1" value="${t.ukuran || 12}" data-ubah="ukuran"></label>${warna}${salin}`
+        ? `<label class="mini" data-info="tempelan-ukuran">Ukuran <input type="number" min="4" max="96" step="1" value="${t.ukuran || 12}" data-ubah="ukuran"></label>${huruf}${warna}${salin}`
+        : adalahBentuk(t) ? `${warna}${tebalGaris}`
         : adalahTanda(t) ? warna : salin)
         + `<button type="button" class="tombol kecil bahaya" data-tempel-aksi="hapus" data-info="tempelan-hapus">${ikon("hapus")}<span>Hapus</span></button>`;
       bilah.addEventListener("pointerdown", (ev) => ev.stopPropagation());
       bilah.addEventListener("change", (ev) => {
         const k = ev.target.dataset.ubah;
         if (!k) return;
-        let nilai = ev.target.value;
+        let nilai = ev.target.type === "checkbox" ? ev.target.checked : ev.target.value;
         if (k === "ukuran") nilai = Math.max(4, Math.min(96, parseFloat(nilai) || 12));
+        if (k === "tebalGaris") nilai = Number(nilai) || TEBAL_BAWAAN;
+        if (k === "warna" && adalahBentuk(t)) nilai = warnaAman(nilai);
         this.dok.ubahTempelan(this.terpilih, { [k]: nilai });
       });
       bilah.addEventListener("click", (ev) => {
@@ -331,11 +357,18 @@ export class Editor {
       }
       this.tandaiAktif();
     });
-    this.akar.querySelector(".bilah-koreksi").addEventListener("click", (e) => {
+    this.akar.querySelector('[data-bilah="tanda"]').addEventListener("click", (e) => {
       const b = e.target.closest("[data-tanda]");
       if (b) this.aturMode(b.dataset.tanda === "selesai" ? null : b.dataset.tanda);
     });
-    this.akar.querySelector(".bilah-koreksi [data-warna]").addEventListener("input", (e) => { if (this.mode) this.warnaTanda[this.mode] = e.target.value; });
+    this.akar.querySelector('[data-bilah="tanda"] [data-warna]').addEventListener("input", (e) => { if (this.mode && !this.modeBentuk) this.warnaTanda[this.mode] = e.target.value; });
+    const bilahBentuk = this.akar.querySelector('[data-bilah="bentuk"]');
+    bilahBentuk.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-bentuk]");
+      if (b) this.aturMode(b.dataset.bentuk === "selesai" ? null : b.dataset.bentuk);
+    });
+    bilahBentuk.querySelector("[data-bentuk-warna]").addEventListener("input", (e) => { this.warnaBentuk = e.target.value; });
+    bilahBentuk.querySelector("[data-bentuk-tebal]").addEventListener("change", (e) => { this.tebalBentuk = Number(e.target.value) || TEBAL_BAWAAN; });
     // geser dan ubah ukuran tempelan (mouse, jari, pena)
     this.daftar.addEventListener("pointerdown", (e) => this.mulaiGeser(e));
     this.daftar.addEventListener("dblclick", (e) => {
@@ -383,17 +416,29 @@ export class Editor {
   }
 
   // ---------- tanda koreksi ----------
+  get modeBentuk() { return !!this.mode && Object.prototype.hasOwnProperty.call(ALAT_BENTUK, this.mode); }
+  get modeTanda() { return !!this.mode && !this.modeBentuk; }
   aturMode(mode) {
     if (mode && !this.bolehUbah) mode = null;
     this.mode = mode;
-    if (mode) { this.alatTerakhir = mode; this.aturPan(false); this.pilihTempelan(null); }
+    const bentuk = this.modeBentuk;
+    if (mode) { if (bentuk) this.bentukTerakhir = mode; else this.alatTerakhir = mode; this.aturPan(false); this.pilihTempelan(null); }
     this.ruang.classList.toggle("koreksi", !!mode);
-    const bilah = this.akar.querySelector(".bilah-koreksi");
-    bilah.hidden = !mode;
+    this.ruang.classList.toggle("gambar-bebas", bentuk); // sentuhan jari dipakai menggambar, bukan menggulir
+    const bilah = this.akar.querySelector('[data-bilah="tanda"]');
+    bilah.hidden = !this.modeTanda;
     for (const b of bilah.querySelectorAll("[data-tanda]:not([data-tanda='selesai'])")) b.setAttribute("aria-pressed", String(b.dataset.tanda === mode));
-    if (mode) bilah.querySelector("[data-warna]").value = this.warnaTanda[mode];
-    this.tandaiTombolAlat("koreksi", !!mode);
+    if (this.modeTanda) bilah.querySelector("[data-warna]").value = this.warnaTanda[mode];
+    const bilahB = this.akar.querySelector('[data-bilah="bentuk"]');
+    bilahB.hidden = !bentuk;
+    for (const b of bilahB.querySelectorAll("[data-bentuk]:not([data-bentuk='selesai'])")) b.setAttribute("aria-pressed", String(b.dataset.bentuk === mode));
+    if (bentuk) { bilahB.querySelector("[data-bentuk-warna]").value = this.warnaBentuk; bilahB.querySelector("[data-bentuk-tebal]").value = String(this.tebalBentuk); }
+    this.tandaiTombolAlat("koreksi", this.modeTanda);
+    this.tandaiTombolAlat("bentuk", bentuk);
   }
+  // tombol Koreksi dan Gambar Bebas di bilah alat: nyalakan alat terakhir, atau matikan bila kelompoknya sedang aktif
+  alihKoreksi() { this.aturMode(this.modeTanda ? null : this.alatTerakhir); }
+  alihBentuk() { this.aturMode(this.modeBentuk ? null : this.bentukTerakhir); }
   tandaiTombolAlat(aksi, nyala) {
     const b = this.akar.querySelector(`[data-aksi="${aksi}"]`);
     if (b) { b.setAttribute("aria-pressed", String(nyala)); b.classList.toggle("nyala", nyala); }
@@ -448,6 +493,58 @@ export class Editor {
     gambar();
   }
 
+  // Menyeret di atas halaman menggambar pena, garis, panah, kotak, atau elips. Pena mengikuti seluruh goresan; bentuk lain
+  // hanya memakai titik awal dan titik akhir. Ketukan pendek di atas gambar yang sudah ada memilihnya.
+  mulaiBentuk(e, lembar) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const hal = lembar.closest(".hal");
+    const i = parseInt(hal.dataset.urutan, 10);
+    const h = this.dok.halaman[i];
+    const jenis = this.mode;
+    const sasaran = e.target.closest(".tempel.bentuk");
+    const r = lembar.getBoundingClientRect();
+    const t = this.tampilDari(h);
+    const titikPt = (ev) => [Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * t.w, Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height)) * t.h];
+    const titik = [titikPt(e)];
+    const tebal = this.tebalBentuk, warna = this.warnaBentuk;
+    const bayang = document.createElement("div");
+    bayang.className = "tempel bentuk bayang";
+    lembar.appendChild(bayang);
+    try { lembar.setPointerCapture(e.pointerId); } catch (x) { /* abaikan */ }
+    const gambar = () => {
+      const b = buatBentuk(jenis, titik, tebal, warna, t);
+      if (!b) { bayang.innerHTML = ""; return; }
+      Object.assign(bayang.style, { left: b.u * 100 + "%", top: b.v * 100 + "%", width: b.w * 100 + "%", height: b.h * 100 + "%" });
+      bayang.innerHTML = svgBentuk(b, t, this.skala());
+    };
+    const gerak = (ev) => {
+      const p = titikPt(ev);
+      if (jenis === "pena") titik.push(p); else titik[1] = p;
+      gambar();
+    };
+    const lepas = () => { lembar.removeEventListener("pointermove", gerak); lembar.removeEventListener("pointerup", selesai); lembar.removeEventListener("pointercancel", batal); };
+    const batal = () => { lepas(); bayang.remove(); };
+    const selesai = (ev) => {
+      lepas();
+      bayang.remove();
+      const p = titikPt(ev);
+      if (jenis === "pena") titik.push(p); else titik[1] = p;
+      const panjang = Math.hypot((p[0] - titik[0][0]) * this.skala(), (p[1] - titik[0][1]) * this.skala());
+      if (panjang < 4 && titik.length < 3) { // ketukan: pilih gambar yang ada di titik itu
+        if (sasaran) { this.aturMode(null); this.pilihTempelan(sasaran.dataset.tempel); }
+        return;
+      }
+      if (this.dok.halaman[i] !== h) return;
+      const b = buatBentuk(jenis, titik, tebal, warna, t);
+      if (!b) return;
+      this.dok.tambahTempelan(i, b, false, { aksi: ALAT_BENTUK[jenis].riwayat, detail: `Halaman ${i + 1}` });
+    };
+    lembar.addEventListener("pointermove", gerak);
+    lembar.addEventListener("pointerup", selesai);
+    lembar.addEventListener("pointercancel", batal);
+  }
+
   // Kotak tanda dari goresan (pecahan halaman). baris = { dasar, ukuran } dalam poin bila goresan mengenai baris teks,
   // sehingga garisnya rapi mengikuti tulisan; bila tidak (mis. hasil pindai), mengikuti letak goresan.
   kotakTanda(jenis, h, x0, y0, x1, y1, baris) {
@@ -491,7 +588,7 @@ export class Editor {
 
   mulaiGeser(e) {
     if (this.pan) { this.mulaiPan(e); return; }
-    if (this.mode) { const lembar = e.target.closest(".lembar"); if (lembar) this.mulaiTanda(e, lembar); return; }
+    if (this.mode) { const lembar = e.target.closest(".lembar"); if (lembar) (this.modeBentuk ? this.mulaiBentuk(e, lembar) : this.mulaiTanda(e, lembar)); return; }
     const elT = e.target.closest(".tempel");
     if (!elT) {
       if (this.terpilih && !e.target.closest(".alat-tempel")) this.pilihTempelan(null);
@@ -513,7 +610,11 @@ export class Editor {
       const du = (ev.clientX - awal.x) / r.width, dv = (ev.clientY - awal.y) / r.height;
       if (!sudahCatat && Math.abs(ev.clientX - awal.x) + Math.abs(ev.clientY - awal.y) < 3) return;
       if (!sudahCatat) { this.dok.catat(); sudahCatat = true; }
-      if (ubahUkuran && adalahTanda(t)) {
+      if (ubahUkuran && adalahBentuk(t)) { // gambar bebas: lebar dan tinggi bebas, bentuknya ikut menyesuaikan
+        t.w = Math.max(0.01, Math.min(1 - t.u, awal.w + du)); elT.style.width = t.w * 100 + "%";
+        t.h = Math.max(0.006, Math.min(1 - t.v, awal.h + dv)); elT.style.height = t.h * 100 + "%";
+        elT.querySelector("svg").outerHTML = svgBentuk(t, this.tampilDari(this.dok.halaman[c.halaman]), this.skala());
+      } else if (ubahUkuran && adalahTanda(t)) {
         const tegak = (t.arah || 0) % 180 !== 0, blok = t.jenis === "stabilo";
         if (blok || !tegak) { t.w = Math.max(0.01, Math.min(1 - t.u, awal.w + du)); elT.style.width = t.w * 100 + "%"; }
         if (blok || tegak) { t.h = Math.max(0.006, Math.min(1 - t.v, awal.h + dv)); elT.style.height = t.h * 100 + "%"; }
@@ -624,6 +725,7 @@ export class Editor {
     ["putar", "pisah", "gabung", "hapus", "nomor", "teks", "gambar", "sandi", "kunci"].forEach((a) => set(a, kosong || !this.bolehUbah));
     ["ttd", "ttdotomatis"].forEach((a) => set(a, kosong || !this.bolehTandatangan));
     set("koreksi", kosong || !this.bolehUbah);
+    set("bentuk", kosong || !this.bolehUbah);
     set("banding", kosong);
     if (this.mode && (kosong || !this.bolehUbah)) this.aturMode(null);
     set("riwayat", kosong);

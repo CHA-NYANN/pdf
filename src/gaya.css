@@ -840,6 +840,30 @@ details.menu .ikon { width: 14px; height: 14px; }
 
 /* HP: alat koreksi ikon saja supaya tombol Selesai tetap terlihat */
 @media (max-width: 600px) {
-  .bilah-koreksi [data-tanda]:not([data-tanda="selesai"]) span { display: none; }
+  .bilah-koreksi [data-tanda]:not([data-tanda="selesai"]) span, .bilah-bentuk [data-bentuk]:not([data-bentuk="selesai"]) span { display: none; }
   .bilah-koreksi .tombol { min-width: 44px; justify-content: center; }
+}
+
+/* ---------- gambar bebas (pena, garis, panah, kotak, elips) ---------- */
+/* kotak pembungkusnya tidak menerima sentuhan: hanya garisnya, supaya gambar di bawahnya (mis. tanda tangan) tetap bisa dipegang */
+.tempel.bentuk { pointer-events: none; }
+.tempel.bentuk .gambar-bentuk { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.tempel.bentuk .kena { pointer-events: stroke; cursor: move; }
+.tempel.bentuk .pegangan { pointer-events: auto; }
+.tempel.bentuk.bayang { outline: none; }
+.panel-banding .tempel.bentuk * { pointer-events: none !important; }
+.ruang.gambar-bebas .lembar, .ruang.gambar-bebas .tempel { touch-action: none; }
+.ruang.gambar-bebas .tempel.bentuk .kena { cursor: crosshair; }
+.bilah-bentuk select { min-height: 32px; border: 1px solid var(--garis); border-radius: 8px; background: var(--kartu); color: inherit; padding: 0 6px; }
+.alat-tempel .gaya-huruf { cursor: pointer; }
+.alat-tempel .gaya-huruf input { position: absolute; opacity: 0; width: 0; height: 0; }
+.alat-tempel .gaya-huruf span { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px; border: 1px solid var(--garis); border-radius: 8px; background: var(--kartu); }
+.alat-tempel .gaya-huruf.miring span { font-style: italic; font-family: Georgia, serif; }
+.alat-tempel .gaya-huruf.tebal span { font-weight: 700; }
+.alat-tempel .gaya-huruf input:checked + span { border-color: var(--primer); background: var(--primer-muda); box-shadow: inset 0 0 0 1px var(--primer); }
+.alat-tempel select { min-height: 30px; border: 1px solid var(--garis); border-radius: 8px; background: var(--kartu); color: inherit; padding: 0 4px; }
+@media (max-width: 600px) {
+  /* HP: alat, warna, tebal, dan Selesai tidak muat sebaris; dibungkus dua baris dan halaman diberi ruang di bawahnya */
+  .bilah-bentuk { flex-wrap: wrap; justify-content: center; overflow-x: visible; }
+  .ruang.gambar-bebas { padding-top: 116px; }
 }

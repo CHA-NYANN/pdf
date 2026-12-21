@@ -1,9 +1,11 @@
 // Membuat berkas PDF hasil dari model Dokumen: urutan halaman, putaran, tanda tangan/gambar/teks, nomor halaman,
 // dan (bila diminta) password atau kunci izin. Berjalan sepenuhnya di perangkat pengguna.
-import { PDFDocument, StandardFonts, rgb, degrees, BlendMode } from "@cantoo/pdf-lib";
+import { PDFDocument, StandardFonts, rgb, degrees, BlendMode, LineCapStyle } from "@cantoo/pdf-lib";
 import { kotakKeGambar, keRuangPdf, ukuranTampil, normalSudut } from "./geometri.js";
 import { garisTanda, TEBAL_GARIS, KEPEKATAN_STABILO } from "./tanda.js";
 import { entriBaru, tulisKeywords } from "./riwayat.js";
+import { adalahBentuk, geometriBentuk, tebalAman, warnaAman } from "./bentuk.js";
+import { namaHurufPdf, dasarTeks } from "./huruf.js";
 
 // Izin penuh untuk PDF berkata sandi: sandi hanya mengatur siapa yang boleh MEMBUKA. (pdf-lib melarang semua tindakan bila izin
 // tidak disebut, sehingga berkas bersandi tidak bisa dicetak atau disalin.)
@@ -94,6 +96,7 @@ export async function buatPdf(dok, opsi) {
   const terpakai = new Set();
 
   const font = await keluar.embedFont(StandardFonts.Helvetica);
+  const hurufTertanam = new Map([["Helvetica", font]]); // huruf teks bebas ditanam sekali per jenis
   const gambarTertanam = new Map();
   let hurufDiganti = 0;
 
@@ -127,14 +130,27 @@ export async function buatPdf(dok, opsi) {
       } else if (t.jenis === "coret" || t.jenis === "garisbawah") {
         const [u1, v1, u2, v2] = garisTanda(t);
         hal.drawLine({ start: keRuangPdf(box, sudut, u1, v1), end: keRuangPdf(box, sudut, u2, v2), thickness: TEBAL_GARIS, color: warnaRgb(t.warna) });
+      } else if (adalahBentuk(t)) {
+        // garis-garis bentuk dihitung dalam poin tampilan (sama dengan layar), lalu tiap ruas digambar dengan ujung bulat
+        const g = geometriBentuk(t, tampil);
+        const x0 = t.u * tampil.w, y0 = t.v * tampil.h, tebal = tebalAman(t.tebalGaris), warna = warnaRgb(warnaAman(t.warna));
+        const keRuang = ([px, py]) => keRuangPdf(box, sudut, (x0 + px) / tampil.w, (y0 + py) / tampil.h);
+        for (const garis of g.garis) {
+          const p = garis.titik;
+          const jumlah = garis.tutup ? p.length : p.length - 1;
+          for (let k = 0; k < jumlah; k++) hal.drawLine({ start: keRuang(p[k]), end: keRuang(p[(k + 1) % p.length]), thickness: tebal, color: warna, lineCap: LineCapStyle.Round });
+        }
       } else if (t.jenis === "teks") {
         const ukuran = t.ukuran || 12;
-        const aman = amankanTeks(font, t.teks || "");
+        const namaHuruf = namaHurufPdf(t);
+        let hurufTeks = hurufTertanam.get(namaHuruf);
+        if (!hurufTeks) { hurufTeks = await keluar.embedFont(StandardFonts[namaHuruf]); hurufTertanam.set(namaHuruf, hurufTeks); }
+        const aman = amankanTeks(hurufTeks, t.teks || "");
         hurufDiganti += aman.ganti;
         aman.teks.split("\n").forEach((baris, k) => {
-          const vDasar = t.v + ((k * SPASI_BARIS + DASAR_TEKS) * ukuran) / tampil.h;
+          const vDasar = t.v + ((k * SPASI_BARIS + dasarTeks(t)) * ukuran) / tampil.h;
           const p = keRuangPdf(box, sudut, t.u, vDasar);
-          hal.drawText(baris, { x: p.x, y: p.y, size: ukuran, font, color: warnaRgb(t.warna), rotate: degrees(sudut) });
+          hal.drawText(baris, { x: p.x, y: p.y, size: ukuran, font: hurufTeks, color: warnaRgb(t.warna), rotate: degrees(sudut) });
         });
       }
     }
