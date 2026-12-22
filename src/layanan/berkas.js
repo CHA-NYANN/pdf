@@ -24,7 +24,7 @@ export async function pilihBerkas({ jenis = "pdf", banyak = false } = {}) {
     try {
       const handles = await window.showOpenFilePicker({ multiple: banyak, types: [{ description: j.deskripsi, accept: j.accept }], excludeAcceptAllOption: false });
       const hasil = [];
-      for (const h of handles) { const f = await h.getFile(); hasil.push({ nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: h, tipe: f.type }); }
+      for (const h of handles) { const f = await h.getFile(); hasil.push({ nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: h, tipe: f.type, waktu: f.lastModified }); }
       return hasil;
     } catch (e) {
       if (e && e.name === "AbortError") return [];
@@ -42,7 +42,7 @@ export async function pilihBerkas({ jenis = "pdf", banyak = false } = {}) {
     input.addEventListener("change", async () => {
       sudah = true;
       const hasil = [];
-      for (const f of input.files) hasil.push({ nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: null, tipe: f.type });
+      for (const f of input.files) hasil.push({ nama: f.name, ukuran: f.size, bytes: new Uint8Array(await f.arrayBuffer()), handle: null, tipe: f.type, waktu: f.lastModified });
       input.remove();
       selesai(hasil);
     });

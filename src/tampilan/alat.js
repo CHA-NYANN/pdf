@@ -11,6 +11,8 @@ import { bukaPdf, bacaIzin, LABEL_IZIN, halamanKeBlob, gambarHalaman, SandiDiper
 import { buatQrPng, pindaiGambar, mulaiKamera } from "../layanan/qr.js";
 import { kompresPdf, TINGKAT } from "../layanan/kompres.js";
 import { aksiBagikan } from "../layanan/bagikan.js";
+import { urutkanBerkas, pindahButir } from "../inti/urutan.js";
+import { htmlAlatUrut, htmlPegangan, pasangSeret } from "../ui/seret.js";
 
 function el(html) { const d = document.createElement("div"); d.innerHTML = html; return d; }
 const persen = (a, b) => Math.round(((a - b) / a) * 100);
@@ -25,18 +27,22 @@ export class Alat {
     if (!daftar.length) return;
     const jenisDari = (b) => (/\.txt$/i.test(b.nama) || b.tipe === "text/plain" ? "txt" : jenisGambar(b.bytes) ? "gambar" : null);
     const isi = el(`<p class="bantu">Berkas digabung menjadi satu PDF menurut urutan di bawah. Gambar tidak diregangkan; teks panjang bersambung ke halaman berikutnya.</p>
-      <ol class="daftar-gabung" data-info="berkas-daftar" data-info-letak="sebaris"></ol>
+      ${htmlAlatUrut()}<ol class="daftar-gabung" data-info="berkas-daftar" data-info-letak="sebaris"></ol>
       <button type="button" class="tombol kecil" data-tambah>${ikon("gabung")}<span>Tambah berkas lain</span></button><p class="galat" hidden></p>`);
     const ol = isi.querySelector(".daftar-gabung");
-    const gambarDaftar = () => {
-      ol.innerHTML = daftar.map((b, i) => { const j = jenisDari(b); return `<li><span class="nama-berkas">${ikon(j === "txt" ? "txt" : j === "gambar" ? "gambar" : "peringatan")} ${esc(b.nama)} <small>${j ? ukuranTeks(b.ukuran) : "tidak dikenali, dilewati"}</small></span>
+    let gambarDaftar = () => {
+      ol.innerHTML = daftar.map((b, i) => { const j = jenisDari(b); return `<li>${htmlPegangan()}<span class="nama-berkas">${ikon(j === "txt" ? "txt" : j === "gambar" ? "gambar" : "peringatan")} ${esc(b.nama)} <small>${j ? ukuranTeks(b.ukuran) : "tidak dikenali, dilewati"}</small></span>
         <span class="aksi-kecil"><button type="button" class="ikon-tombol kecil" data-gerak="${i}:-1" aria-label="Naikkan" ${i === 0 ? "disabled" : ""}>${ikon("atas")}</button>
         <button type="button" class="ikon-tombol kecil" data-gerak="${i}:1" aria-label="Turunkan" ${i === daftar.length - 1 ? "disabled" : ""}>${ikon("bawah")}</button>
         <button type="button" class="ikon-tombol kecil bahaya" data-buang="${i}" aria-label="Keluarkan dari daftar">${ikon("tutup")}</button></span></li>`; }).join("");
     };
+    const gambarSemua = gambarDaftar;
+    gambarDaftar = () => { gambarSemua(); for (const u of isi.querySelectorAll("[data-urut]")) u.disabled = daftar.length < 2; };
     gambarDaftar();
+    pasangSeret(ol, (dari, ke) => { daftar = pindahButir(daftar, dari, ke); gambarDaftar(); });
     isi.addEventListener("click", async (e) => {
-      const g = e.target.closest("[data-gerak]"), b = e.target.closest("[data-buang]"), t = e.target.closest("[data-tambah]");
+      const g = e.target.closest("[data-gerak]"), b = e.target.closest("[data-buang]"), t = e.target.closest("[data-tambah]"), u = e.target.closest("[data-urut]");
+      if (u) { daftar = urutkanBerkas(daftar, u.dataset.urut); gambarDaftar(); }
       if (g) { const [i, d] = g.dataset.gerak.split(":").map(Number); [daftar[i], daftar[i + d]] = [daftar[i + d], daftar[i]]; gambarDaftar(); }
       if (b) { daftar.splice(Number(b.dataset.buang), 1); gambarDaftar(); }
       if (t) { daftar = daftar.concat(await pilihBerkas({ jenis: "campur", banyak: true })); gambarDaftar(); }

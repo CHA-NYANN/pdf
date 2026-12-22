@@ -2,7 +2,7 @@
 
 Pengganti LUNPIA 2.2.4 (aplikasi Windows lama) dalam bentuk web/PWA. Semua berkas diproses di perangkat pengguna; tidak ada yang dikirim ke server.
 
-Fitur: buka, putar, pisah, gabung, hapus/pindah halaman, nomor halaman (angka/romawi/huruf), tanda tangan (manual dan otomatis, bisa dengan nama dan tanggal), teks, gambar, koreksi (coret, garis bawah, stabilo), gambar bebas (pena, garis, panah, kotak, elips), pilihan huruf teks (Helvetica, Times, Courier, tebal, miring), bandingkan dua halaman, berkas ke PDF, password, kunci, kompres, simpan sebagai PDF/JPG/PNG, QR Code (buat dan pindai), Ekstraksi Data (SQL/Excel), riwayat perubahan, izin berkas, berkas terbaru, urungkan/ulangi, tanda tangan tersimpan di perangkat, bagikan hasil dan terima berkas dari aplikasi lain. Daftar lengkap dan perbaikannya: `PARITAS.md`. Setiap tombol punya tombol **i** berisi penjelasan (teksnya di `src/ui/info.js`).
+Fitur: buka, putar, pisah, gabung, hapus/pindah halaman, nomor halaman (angka/romawi/huruf), tanda tangan (manual dan otomatis, bisa dengan nama dan tanggal), teks, gambar, koreksi (coret, garis bawah, stabilo), gambar bebas (pena, garis, panah, kotak, elips), pengurutan berkas sebelum digabung (nama, tanggal, seret), pilihan huruf teks (Helvetica, Times, Courier, tebal, miring), bandingkan dua halaman, berkas ke PDF, password, kunci, kompres, simpan sebagai PDF/JPG/PNG, QR Code (buat dan pindai), Ekstraksi Data (SQL/Excel), riwayat perubahan, izin berkas, berkas terbaru, urungkan/ulangi, tanda tangan tersimpan di perangkat, bagikan hasil dan terima berkas dari aplikasi lain. Daftar lengkap dan perbaikannya: `PARITAS.md`. Setiap tombol punya tombol **i** berisi penjelasan (teksnya di `src/ui/info.js`).
 
 ## Tanda tangan tersimpan dan Bagikan
 
@@ -43,6 +43,8 @@ npm run tes:e2e    # Chrome sungguhan, mode PC dan HP (butuh preview di port 417
 node tes/e2e-fitur.mjs     # fitur tambahan di Chrome sungguhan (butuh Python, PIL, Poppler, ffmpeg)
 node tes/e2e-koreksi.mjs   # coret/garis bawah/stabilo, tanda tangan bernama, bandingkan dua halaman (butuh preview dan Poppler)
 node tes/bentuk.test.mjs   # inti gambar bebas dan pilihan huruf: geometri, putaran halaman, PDF hasil (Poppler bila ada)
+node tes/urutan.test.mjs   # urutan berkas sebelum digabung (nama alami, tanggal, balik, pindah)
+node tes/e2e-urutan.mjs    # tombol Urutkan dan seret di dialog Gabung / Berkas ke PDF, PC dan HP (butuh preview)
 node tes/e2e-bentuk.mjs    # gambar bebas dan huruf teks di Chrome PC dan HP, piksel PDF hasil (butuh preview dan Poppler)
 node tes/e2e-bagikan.mjs   # tanda tangan tersimpan dan Bagikan (keluar/masuk lewat service worker asli)
 node tes/e2e-pembaruan.mjs # pembaruan otomatis dan pemberitahuan APK lama (setelah npm run build)

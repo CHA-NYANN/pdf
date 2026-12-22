@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "tes": "node tes/inti.test.mjs",
     "tes:e2e": "node tes/e2e.mjs && node tes/e2e-fitur.mjs",
-    "tes:semua": "node tes/inti.test.mjs && node tes/data.test.mjs && node tes/fitur.test.mjs && node tes/masukan.test.mjs && node tes/bentuk.test.mjs"
+    "tes:semua": "node tes/inti.test.mjs && node tes/data.test.mjs && node tes/fitur.test.mjs && node tes/masukan.test.mjs && node tes/bentuk.test.mjs && node tes/urutan.test.mjs"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",

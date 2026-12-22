@@ -8,6 +8,8 @@ import { kompresPdf, TINGKAT } from "../layanan/kompres.js";
 import { NOMOR_BAWAAN } from "../inti/dokumen.js";
 import { GAYA_NOMOR, CONTOH_AWAL, bacaNomorAwal, susunTeksNomor, formatAngka } from "../inti/nomor.js";
 import { ukuranTampil } from "../inti/geometri.js";
+import { urutkanBerkas, pindahButir } from "../inti/urutan.js";
+import { htmlAlatUrut, htmlPegangan, pasangSeret } from "../ui/seret.js";
 import { pilihBerkas, simpanBerkas, simpanBanyak, namaDasar, ukuranTeks, daftarTtd, simpanTtd, hapusTtd } from "../layanan/berkas.js";
 import { muatGambar, jenisGambar, olahTandaTangan, siapkanGambarPdf, gabungTtdTeks } from "../layanan/gambar.js";
 import { aksiBagikan, bagikan, bisaBagikan } from "../layanan/bagikan.js";
@@ -130,7 +132,7 @@ export class Fitur {
   async gabung({ baru = false, berkasAwal = null } = {}) {
     let daftar = berkasAwal || await pilihBerkas({ jenis: "pdf", banyak: true });
     if (!daftar.length) return;
-    const isi = el(`<p class="bantu">Berkas digabung dari atas ke bawah.</p><ol class="daftar-gabung" data-info="gabung-daftar" data-info-letak="sebaris"></ol>
+    const isi = el(`<p class="bantu">Berkas digabung dari atas ke bawah.</p>${htmlAlatUrut()}<ol class="daftar-gabung" data-info="gabung-daftar" data-info-letak="sebaris"></ol>
       <button type="button" class="tombol kecil" data-tambah>${ikon("gabung")}<span>Tambah berkas lain</span></button>
       ${baru ? "" : `<fieldset><legend data-info="gabung-posisi">Letakkan halaman baru</legend>
         <label class="pilih-baris"><input type="radio" name="posisi" value="akhir" checked> Di akhir dokumen</label>
@@ -138,15 +140,20 @@ export class Fitur {
         <label class="pilih-baris"><input type="radio" name="posisi" value="awal"> Di awal dokumen</label>
         <label class="pilih-baris"><input type="radio" name="posisi" value="nomor"> Di halaman nomor <input id="f-gabung-nomor" type="number" min="1" max="${this.dok ? this.dok.jumlah : 1}" placeholder="1-${this.dok ? this.dok.jumlah : 1}" style="width:90px"></label></fieldset>`}`);
     const ol = isi.querySelector(".daftar-gabung");
-    const gambarDaftar = () => {
-      ol.innerHTML = daftar.map((b, i) => `<li><span class="nama-berkas">${ikon("berkas")} ${esc(b.nama)} <small>${ukuranTeks(b.ukuran)}</small></span>
+    let gambarDaftar = () => {
+      ol.innerHTML = daftar.map((b, i) => `<li>${htmlPegangan()}<span class="nama-berkas">${ikon("berkas")} ${esc(b.nama)} <small>${ukuranTeks(b.ukuran)}</small></span>
         <span class="aksi-kecil"><button type="button" class="ikon-tombol kecil" data-gerak="${i}:-1" aria-label="Naikkan" ${i === 0 ? "disabled" : ""}>${ikon("atas")}</button>
         <button type="button" class="ikon-tombol kecil" data-gerak="${i}:1" aria-label="Turunkan" ${i === daftar.length - 1 ? "disabled" : ""}>${ikon("bawah")}</button>
         <button type="button" class="ikon-tombol kecil bahaya" data-buang="${i}" aria-label="Keluarkan dari daftar">${ikon("tutup")}</button></span></li>`).join("");
     };
+    const gambarAlatUrut = () => { for (const u of isi.querySelectorAll("[data-urut]")) u.disabled = daftar.length < 2; };
+    const gambarSemua = gambarDaftar;
+    gambarDaftar = () => { gambarSemua(); gambarAlatUrut(); };
     gambarDaftar();
+    pasangSeret(ol, (dari, ke) => { daftar = pindahButir(daftar, dari, ke); gambarDaftar(); });
     isi.addEventListener("click", async (e) => {
-      const g = e.target.closest("[data-gerak]"), b = e.target.closest("[data-buang]"), t = e.target.closest("[data-tambah]");
+      const g = e.target.closest("[data-gerak]"), b = e.target.closest("[data-buang]"), t = e.target.closest("[data-tambah]"), u = e.target.closest("[data-urut]");
+      if (u) { daftar = urutkanBerkas(daftar, u.dataset.urut); gambarDaftar(); }
       if (g) { const [i, d] = g.dataset.gerak.split(":").map(Number); [daftar[i], daftar[i + d]] = [daftar[i + d], daftar[i]]; gambarDaftar(); }
       if (b) { daftar.splice(Number(b.dataset.buang), 1); gambarDaftar(); }
       if (t) { const lagi = await pilihBerkas({ jenis: "pdf", banyak: true }); daftar = daftar.concat(lagi); gambarDaftar(); }
