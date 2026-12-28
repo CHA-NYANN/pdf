@@ -48,7 +48,7 @@ try {
   await tidur(2000);
 
   await bagian("Memuat aplikasi di WebKit", async () => {
-    cek("Aplikasi termuat (judul dan kartu aksi)", /LUNPIA/.test(await p.title()) && (await p.locator(".kartu-aksi").count()) === 13);
+    cek("Aplikasi termuat (judul dan kartu aksi)", /LUNPIA/.test(await p.title()) && (await p.locator(".kartu-aksi").count()) === 22);
     cek("Tidak ada File System Access API (jalur pemilih berkas biasa, seperti Safari)", (await p.evaluate(`'showOpenFilePicker' in window`)) === false);
     cek("Navigasi bawah (ikon) tampil di iPhone", (await p.locator(".nav-bawah").isVisible()) && (await p.locator(".kategori-nav").isHidden()));
     cek("Halaman tidak melebar ke samping", (await p.evaluate(`document.documentElement.scrollWidth`)) <= 390);
@@ -131,6 +131,12 @@ try {
     const pdf = await buka(bytes);
     const t = (await (await pdf.getPage(1)).getTextContent()).items.map((x) => x.str).join(" ");
     cek(`Kompres di WebKit: ${(awal / 1e6).toFixed(1)} MB → ${(bytes.length / 1e6).toFixed(2)} MB, teks masih bisa dicari`, bytes.length < awal * 0.3 && /TEKS-DAPAT-DICARI/.test(t), [awal, bytes.length]);
+    cek("Panel hasil kompres tampil dengan 9 alat lanjutan", (await p.locator("dialog[open] .hasil-kompres [data-lanjut]").count()) === 9);
+    await p.tap("dialog[open] [data-lanjut=watermark]");
+    await p.waitForSelector("dialog[open] #f-wm-teks", { timeout: 15000 });
+    cek("Memilih Watermark membuka hasil di penyunting dan dialog Watermark (WebKit)", !(await p.evaluate(`document.getElementById("editorWadah").hidden`)));
+    await tombolDialog("Batal");
+    await p.evaluate(`window.__lunpia.dok.adaPerubahan=false`);
     await bersihkan();
   });
 

@@ -1,8 +1,8 @@
 # LUNPIA 3 — Layanan Unit PDF Integrasi Akurat
 
-Pengganti LUNPIA 2.2.4 (aplikasi Windows lama) dalam bentuk web/PWA. Semua berkas diproses di perangkat pengguna; tidak ada yang dikirim ke server.
+Pengganti LUNPIA 2.2.4 (aplikasi Windows lama) dalam bentuk web/PWA. Semua berkas diproses di perangkat pengguna; tidak ada yang dikirim ke server, kecuali bila pengguna sendiri mencentang "Kompres mendalam (online)" di dialog Kompres (hanya ada bila `KOMPRES_URL` diisi; lihat `kompres-server/`).
 
-Fitur: buka, putar, pisah, gabung, hapus/pindah halaman, nomor halaman (angka/romawi/huruf), tanda tangan (manual dan otomatis, bisa dengan nama dan tanggal), teks, gambar, koreksi (coret, garis bawah, stabilo), gambar bebas (pena, garis, panah, kotak, elips), pengurutan berkas sebelum digabung (nama, tanggal, seret), pilihan huruf teks (Helvetica, Times, Courier, tebal, miring), bandingkan dua halaman, berkas ke PDF, password, kunci, kompres, simpan sebagai PDF/JPG/PNG, QR Code (buat dan pindai), Ekstraksi Data (SQL/Excel), riwayat perubahan, izin berkas, berkas terbaru, urungkan/ulangi, tanda tangan tersimpan di perangkat, bagikan hasil dan terima berkas dari aplikasi lain. Daftar lengkap dan perbaikannya: `PARITAS.md`. Setiap tombol punya tombol **i** berisi penjelasan (teksnya di `src/ui/info.js`).
+Fitur: buka, putar, pisah, gabung, hapus/pindah halaman, nomor halaman (angka/romawi/huruf), tanda tangan (manual dan otomatis, bisa dengan nama dan tanggal), teks, gambar, koreksi (coret, garis bawah, stabilo), gambar bebas (pena, garis, panah, kotak, elips), pengurutan berkas sebelum digabung (nama, tanggal, seret), pilihan huruf teks (Helvetica, Times, Courier, tebal, miring), bandingkan dua halaman, watermark (teks atau logo), standarkan ukuran halaman (A4, F4, dan lain-lain), metadata, sensor permanen, potong halaman, isi formulir PDF, scan ke PDF (kamera), buka kunci PDF, berkas ke PDF, password, kunci, kompres (termasuk ukuran sasaran dan lanjut ke alat lain), simpan sebagai PDF/JPG/PNG, QR Code (buat dan pindai), Ekstraksi Data (SQL/Excel), riwayat perubahan, izin berkas, berkas terbaru, urungkan/ulangi, tanda tangan tersimpan di perangkat, bagikan hasil dan terima berkas dari aplikasi lain. Daftar lengkap dan perbaikannya: `PARITAS.md`. Setiap tombol punya tombol **i** berisi penjelasan (teksnya di `src/ui/info.js`).
 
 ## Tanda tangan tersimpan dan Bagikan
 
@@ -48,6 +48,21 @@ node tes/e2e-urutan.mjs    # tombol Urutkan dan seret di dialog Gabung / Berkas 
 node tes/e2e-bentuk.mjs    # gambar bebas dan huruf teks di Chrome PC dan HP, piksel PDF hasil (butuh preview dan Poppler)
 node tes/e2e-bagikan.mjs   # tanda tangan tersimpan dan Bagikan (keluar/masuk lewat service worker asli)
 node tes/e2e-pembaruan.mjs # pembaruan otomatis dan pemberitahuan APK lama (setelah npm run build)
+node tes/tataletak.test.mjs  # watermark, standarkan ukuran, metadata: geometri dan PDF hasil (Poppler)
+node tes/targetkompres.test.mjs # pencarian tingkat kompres untuk ukuran sasaran (tanpa browser)
+node tes/sensor.test.mjs   # sensor permanen: teks yang disensor tidak tersisa di berkas (pindai byte dan aliran), gagal aman
+node tes/kompresserver.test.mjs # server kompres mendalam dengan Ghostscript sungguhan (dilewati bila Ghostscript tidak ada; GS_BIN)
+node tes/e2e-kompres-online.mjs # kompres online di Chrome (bangun dengan VITE_KOMPRES_URL=http://localhost:9560, lihat komentar berkasnya)
+node tes/e2e-tataletak.mjs # watermark, ukuran, metadata di Chrome PC dan HP (butuh preview dan Poppler)
+node tes/e2e-kompres-lanjut.mjs # ukuran sasaran, mode Selektif, panel "Lanjutkan ke alat lain" (butuh preview, Poppler, sharp)
+node tes/e2e-sensor.mjs    # menggambar kotak sensor, memilih, mengubah ukuran, simpan, periksa PDF hasil (PC dan HP)
+node tes/potong.test.mjs   # potong halaman: deteksi tepi, batas, PDF hasil (CropBox dan MediaBox, Poppler)
+node tes/e2e-potong.mjs    # dialog Potong, pratinjau, bayangan di editor, simpan (PC dan HP)
+node tes/formulir.test.mjs # isi formulir: baca kolom, isi, ratakan, huruf tak didukung
+node tes/e2e-formulir.mjs  # dialog Isi Formulir, tampilan di editor, simpan, urungkan (PC dan HP)
+node tes/scan.test.mjs     # pengolahan foto scan: ratakan latar, ambang Otsu, hitam putih
+node tes/e2e-scan.mjs      # Scan ke PDF dengan kamera palsu Chrome: ambil, galeri, mode, putar, geser, buang, simpan (PC, HP, tanpa kamera)
+node tes/e2e-bukakunci.mjs # Buka Kunci: sandi salah lalu benar, salinan tanpa sandi, berkas tanpa sandi, berkas dikunci pemilik
 node tes/desktop-update.mjs # pembaruan otomatis Windows: memasang aplikasi uji, memperbarui, lalu mencopotnya
 cd tes/webkit && node uji-webkit.mjs   # mesin Safari, emulasi iPhone
 node tes/desktop.mjs                                   # aplikasi Windows dari folder desktop/

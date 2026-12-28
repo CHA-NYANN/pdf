@@ -142,6 +142,55 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .tempel.teks .teks-isi { min-width: 1ch; outline: none; }
 .tempel.teks .teks-isi[contenteditable="true"] { cursor: text; background: rgba(255, 255, 200, .7); user-select: text; }
 .nomor-halaman { position: absolute; font-family: Helvetica, Arial, sans-serif; line-height: 1.25; white-space: nowrap; color: #000; pointer-events: none; background: rgba(20, 88, 198, .08); }
+.daftar-formulir { max-height: 50vh; overflow: auto; padding-right: 4px; }
+.daftar-formulir textarea, .daftar-formulir select, .daftar-formulir input[type=text] { width: 100%; padding: 8px; border: 1px solid var(--garis); border-radius: 8px; font: inherit; }
+.judul-formulir { margin: 12px 0 4px; font-size: 14px; color: var(--redup); }
+.isian-centang { margin: 6px 0; }
+.scan-kamera video { display: block; width: 100%; max-height: 38vh; background: #000; border-radius: 12px; object-fit: contain; }
+.scan-aksi { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+.scan-aksi .utama { flex: 1; justify-content: center; }
+.scan-mode { margin-top: 6px; }
+.scan-daftar { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.scan-mini { margin: 0; width: 140px; text-align: center; font-size: 12px; }
+.scan-mini canvas { display: block; width: 100%; height: auto; border: 1px solid var(--garis); border-radius: 6px; background: #fff; }
+.scan-mini .aksi-kecil { display: flex; justify-content: center; gap: 2px; margin-top: 2px; }
+.potong-lapisan { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.potong-bayang { position: absolute; background: rgba(20, 14, 38, .55); }
+.potong-tepi { position: absolute; border: 2px dashed #c0a5fb; box-sizing: border-box; }
+.pratinjau-potong { position: relative; margin: 8px auto 0; max-width: 220px; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, .3); }
+.pratinjau-potong canvas { display: block; width: 100%; height: auto; }
+.kisi-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 480px) { .kisi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kompres-kiri { display: flex; flex-direction: column; gap: 10px; }
+.kompres-opsi { display: flex; flex-direction: column; gap: 10px; }
+.kompres-opsi fieldset.nonaktif { opacity: .45; }
+.kompres-target select, .kompres-target input[type=number] { width: 100%; padding: 8px; border: 1px solid var(--garis); border-radius: 8px; }
+.kompres-target .kt-kustom { margin-top: 6px; }
+.kompres-online { margin-top: 10px; }
+.kompres-online .bantu { display: block; margin-top: 4px; }
+.kompres-online:has(#f-kt-online:checked) { border-color: #d9a441; background: #fff8e8; }
+.kompres-target .kt-kustom input { width: 110px; }
+.hasil-kompres h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 18px; }
+.hasil-kompres h3 .ikon { color: #1a7f46; }
+.hasil-kompres .judul-lanjut { margin-top: 16px; font-size: 15px; }
+.hasil-kompres .ukuran-hasil { font-size: 17px; margin: 4px 0; }
+.kisi-lanjut { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.chip-lanjut { display: flex; align-items: center; gap: 8px; padding: 10px 12px; text-align: left; background: #fff; border: 1px solid var(--garis); border-radius: 10px; font: inherit; color: inherit; cursor: pointer; }
+.chip-lanjut:hover, .chip-lanjut:focus-visible { border-color: var(--primer); background: #f4f1ff; }
+.chip-lanjut .ikon { flex: none; color: var(--primer); }
+@media (max-width: 480px) { .kisi-lanjut { grid-template-columns: 1fr; } }
+.tempel.sensor { background: #000; border-radius: 1px; }
+.tempel.sensor.terpilih { outline: 2px solid var(--primer); outline-offset: 1px; }
+.tempel.sensor.bayang { pointer-events: none; opacity: .75; }
+.ruang.sensor-aktif .lembar { cursor: crosshair; }
+.bantu-sensor { font-size: 13px; padding: 0 4px; white-space: nowrap; }
+@media (max-width: 600px) { .bilah-sensor .bantu-sensor { white-space: normal; max-width: 180px; } }
+.watermark-halaman { position: absolute; z-index: 3; pointer-events: none; transform-origin: center center; font-family: Helvetica, Arial, sans-serif; font-weight: 700; line-height: 1; white-space: nowrap; user-select: none; }
+img.watermark-halaman { height: auto; max-width: none; }
+.pratinjau-watermark { position: relative; width: 150px; aspect-ratio: 3 / 4; margin: 4px auto 0; background: #fff; border: 1px solid var(--garis); border-radius: 4px; overflow: hidden; }
+.rentang-baris { display: flex; align-items: center; gap: 8px; }
+.rentang-baris input[type=range] { flex: 1; }
+.rentang-baris output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
 .alat-tempel { position: absolute; z-index: 20; display: flex; align-items: center; gap: 6px; padding: 5px 6px; background: #fff; border: 1px solid var(--garis); border-radius: 10px; box-shadow: var(--bayang); white-space: nowrap; }
 .alat-tempel label.mini { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
 .alat-tempel input[type=number] { width: 56px; padding: 4px; border: 1px solid var(--garis); border-radius: 6px; }
@@ -364,6 +413,8 @@ details.menu .ikon { width: 14px; height: 14px; }
   .data-tab-btn { width: auto; flex: none; margin: 0; border: 1px solid var(--garis); }
   .cari-kotak input { width: 120px; }
   .kompres-tata { grid-template-columns: 1fr; }
+  .kompres-kiri { display: contents; }
+  .kompres-kiri .kompres-online { order: 3; }
   .menu-isi { right: auto; left: 0; }
 }
 @media (max-width: 600px) {
@@ -833,9 +884,10 @@ details.menu .ikon { width: 14px; height: 14px; }
 /* bilah alat dirapatkan supaya semua tombol tetap terlihat di laptop */
 @media (min-width: 601px) and (max-width: 1700px) {
   .bilah-alat { gap: 2px; padding-left: 6px; padding-right: 6px; }
-  .alat-kelompok { padding: 0 3px; }
-  .alat-isi { gap: 1px; }
-  .alat { min-width: 52px; padding-left: 3px; padding-right: 3px; font-size: 12px; }
+  .alat-kelompok { padding: 0 2px; }
+  .alat-isi { gap: 0; }
+  .alat { min-width: 42px; padding-left: 2px; padding-right: 2px; font-size: 11.5px; }
+  .alat > span:not(.ikon):not(.info-tombol) { max-width: 62px; text-align: center; line-height: 1.12; white-space: normal; } /* label panjang (Tanda Tangan, Gambar Bebas) turun ke baris kedua */
 }
 
 /* HP: alat koreksi ikon saja supaya tombol Selesai tetap terlihat */

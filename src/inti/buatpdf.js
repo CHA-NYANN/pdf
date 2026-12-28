@@ -6,18 +6,28 @@ import { garisTanda, TEBAL_GARIS, KEPEKATAN_STABILO } from "./tanda.js";
 import { entriBaru, tulisKeywords } from "./riwayat.js";
 import { adalahBentuk, geometriBentuk, tebalAman, warnaAman } from "./bentuk.js";
 import { namaHurufPdf, dasarTeks } from "./huruf.js";
+import { ukuranSasaran, sudahSesuai, penempatan } from "./ukuran.js";
+import { berlakuUntuk, letakWatermark } from "./watermark.js";
+import { bersihkanPotong } from "./potong.js";
 
 // Izin penuh untuk PDF berkata sandi: sandi hanya mengatur siapa yang boleh MEMBUKA. (pdf-lib melarang semua tindakan bila izin
 // tidak disebut, sehingga berkas bersandi tidak bisa dicetak atau disalin.)
 export const IZIN_PENUH = Object.freeze({ printing: "highResolution", modifying: true, copying: true, annotating: true, fillingForms: true, contentAccessibility: true, documentAssembly: true });
 
 export const MARGIN_NOMOR = 24; // poin dari tepi halaman
+export const DPI_SENSOR = 200; // ketajaman halaman yang disensor (diubah menjadi gambar)
+
+// Penggambar halaman untuk sensor permanen: async (bytesPdf, [indeksHalaman 0-berbasis], dpi) -> Map(indeks -> { bytes: JPEG,
+// ptLebar, ptTinggi }). Aplikasi memasangnya sekali saat dimulai (layanan/rasterisasi.js); tes memasang penggambar sendiri.
+let rasterisasiBawaan = null;
+export function pasangRasterisasi(fn) { rasterisasiBawaan = fn; }
 // Jarak garis dasar teks dari atas kotaknya, dalam kelipatan ukuran huruf. Sama dengan tampilan layar (line-height 1.25,
 // huruf Helvetica/Arial), sehingga posisi teks di PDF sama dengan yang terlihat saat menyunting.
 export const DASAR_TEKS = 0.97;
 export const SPASI_BARIS = 1.25;
+export const PUSAT_HURUF = 0.36; // tinggi pusat huruf kapital Helvetica di atas garis dasar, kelipatan ukuran huruf (watermark teks)
 
-async function muatSumber(s) {
+export async function muatSumber(s) {
   const opsi = { updateMetadata: false };
   if (s.sandi !== null && s.sandi !== undefined) return PDFDocument.load(s.bytes, Object.assign(opsi, { password: s.sandi }));
   try {
@@ -59,21 +69,34 @@ export function letakNomor(posisi, lebarTeks, ukuran, tampil) {
 export async function buatPdf(dok, opsi) {
   opsi = opsi || {};
   const urutan = opsi.pilih || dok.halaman.map((_, i) => i);
-  const keluar = await PDFDocument.create();
-  keluar.setProducer("LUNPIA - Layanan Unit PDF Integrasi Akurat");
-  keluar.setCreator("LUNPIA");
-  if (opsi.judul) keluar.setTitle(opsi.judul);
-  keluar.setModificationDate(new Date());
+  const meta = dok.meta; // null = bawaan LUNPIA; selain itu isian dialog Metadata dipakai apa adanya
+  // tanpaPembuat: tidak ada Producer/Creator sama sekali (pdf-lib menulis miliknya sendiri bila updateMetadata tidak dimatikan)
+  const bukaDok = () => PDFDocument.create(meta && meta.tanpaPembuat ? { updateMetadata: false } : undefined);
+  const kataDasar = meta && typeof meta.kataKunci === "string" ? meta.kataKunci : dok.kataKunci;
   // Riwayat perubahan ditanam di Keywords (format LUNPIA 2.x). opsi.catatan = baris tambahan khusus berkas ini
   // (mis. "Password Protection"); opsi.petugas mengisi baris yang belum punya nama.
   const petugas = opsi.petugas || dok.petugas || "Pengguna";
+  let kataFinal = kataDasar;
   if (dok.catatRiwayat) {
     let log = dok.log.slice();
     if (opsi.catatan) log.unshift(entriBaru(opsi.catatan.aksi, opsi.catatan.detail, null));
     log = log.map((e) => Object.assign({}, e, { user: e.user || petugas }));
-    const kata = tulisKeywords(dok.kataKunci, log);
-    if (kata) keluar.setKeywords([kata]);
-  } else if (dok.kataKunci) keluar.setKeywords([dok.kataKunci]);
+    kataFinal = tulisKeywords(kataDasar, log);
+  }
+  const isiInfo = (d) => { // properti berkas: dipakai untuk dokumen sementara dan (bila ada sensor) dokumen akhir
+    if (!(meta && meta.tanpaPembuat)) {
+      d.setProducer("LUNPIA - Layanan Unit PDF Integrasi Akurat");
+      d.setCreator("LUNPIA");
+    }
+    const judul = meta ? meta.judul : opsi.judul;
+    if (judul) d.setTitle(judul);
+    if (meta && meta.penulis) d.setAuthor(meta.penulis);
+    if (meta && meta.subjek) d.setSubject(meta.subjek);
+    d.setModificationDate(new Date());
+    if (kataFinal) d.setKeywords([kataFinal]);
+  };
+  const keluar = await bukaDok();
+  isiInfo(keluar);
 
   // 1. Salin halaman per sumber dalam satu panggilan supaya sumber daya bersama (huruf, gambar) tidak tergandakan
   const dokSumber = new Map();
@@ -94,13 +117,21 @@ export async function buatPdf(dok, opsi) {
     indeks.forEach((ix, k) => salinan.set(idSumber + ":" + ix, hasil[k]));
   }
   const terpakai = new Set();
+  const halamanSensor = []; // urutan halaman keluaran yang memuat kotak sensor
 
   const font = await keluar.embedFont(StandardFonts.Helvetica);
   const hurufTertanam = new Map([["Helvetica", font]]); // huruf teks bebas ditanam sekali per jenis
+  const ambilHuruf = async (nama) => { // nama kunci StandardFonts, ditanam sekali
+    let f = hurufTertanam.get(nama);
+    if (!f) { f = await keluar.embedFont(StandardFonts[nama]); hurufTertanam.set(nama, f); }
+    return f;
+  };
   const gambarTertanam = new Map();
   let hurufDiganti = 0;
 
+  let posisiKeluar = -1;
   for (const i of urutan) {
+    posisiKeluar++;
     const h = dok.halaman[i];
     const kunci = h.sumber + ":" + h.indeks;
     let hal = salinan.get(kunci);
@@ -108,10 +139,10 @@ export async function buatPdf(dok, opsi) {
     terpakai.add(kunci);
     keluar.addPage(hal);
 
-    const sudut = normalSudut((hal.getRotation().angle || 0) + (h.putar || 0));
+    let sudut = normalSudut((hal.getRotation().angle || 0) + (h.putar || 0));
     hal.setRotation(degrees(sudut));
-    const box = hal.getCropBox();
-    const tampil = ukuranTampil(box, sudut);
+    let box = hal.getCropBox();
+    let tampil = ukuranTampil(box, sudut);
 
     for (const t of h.tempelan || []) {
       if (t.jenis === "gambar") {
@@ -124,6 +155,11 @@ export async function buatPdf(dok, opsi) {
         }
         const k = kotakKeGambar(box, sudut, t);
         hal.drawImage(img, { x: k.x, y: k.y, width: k.width, height: k.height, rotate: degrees(k.rotate) });
+      } else if (t.jenis === "sensor") {
+        // kotak hitam pekat; halaman ini nanti diubah menjadi gambar (lihat di bawah) supaya teks di bawahnya hilang sungguhan
+        const k = kotakKeGambar(box, sudut, t);
+        hal.drawRectangle({ x: k.x, y: k.y, width: k.width, height: k.height, rotate: degrees(k.rotate), color: rgb(0, 0, 0), opacity: 1 });
+        if (!halamanSensor.includes(posisiKeluar)) halamanSensor.push(posisiKeluar);
       } else if (t.jenis === "stabilo") {
         const k = kotakKeGambar(box, sudut, t);
         hal.drawRectangle({ x: k.x, y: k.y, width: k.width, height: k.height, rotate: degrees(k.rotate), color: warnaRgb(t.warna), opacity: KEPEKATAN_STABILO, blendMode: BlendMode.Multiply });
@@ -155,6 +191,36 @@ export async function buatPdf(dok, opsi) {
       }
     }
 
+    // Potong (Crop): CropBox halaman diperkecil SETELAH semua tempelan digambar (tempelan memakai koordinat halaman penuh),
+    // dan sebelum nomor halaman, watermark, serta standarkan ukuran supaya ketiganya mengikuti halaman yang sudah dipotong.
+    const potong = bersihkanPotong(h.potong);
+    if (potong) {
+      const a = keRuangPdf(box, sudut, potong.l, potong.t), z = keRuangPdf(box, sudut, 1 - potong.r, 1 - potong.b);
+      const kx = Math.min(a.x, z.x), ky = Math.min(a.y, z.y), kl = Math.abs(z.x - a.x), kt = Math.abs(z.y - a.y);
+      hal.setCropBox(kx, ky, kl, kt);
+      hal.setMediaBox(kx, ky, kl, kt); // banyak program (mis. pdftoppm, pencetak) hanya memakai MediaBox; keduanya disamakan
+      box = hal.getCropBox();
+      tampil = ukuranTampil(box, sudut);
+    }
+
+    // Standarkan ukuran: halaman yang sudah jadi (dengan tanda tangan dan lain-lain) ditaruh di tengah halaman kosong
+    // berukuran sasaran. Halaman yang sudah sesuai tidak disentuh. Tautan dan isian formulir di halaman yang diubah
+    // tidak ikut terbawa (hanya gambar isi halaman).
+    if (dok.ukuranHalaman) {
+      const sas = ukuranSasaran(dok.ukuranHalaman.kertas, dok.ukuranHalaman.orientasi, tampil.w, tampil.h);
+      if (!sudahSesuai(tampil.w, tampil.h, sas.W, sas.H)) {
+        const pos = penempatan(box, sudut, sas.W, sas.H);
+        // halaman kosong tanpa isi sama sekali (tidak punya /Contents) tidak bisa ditanam; cukup diganti halaman kosong
+        const emb = hal.node.Contents() ? await keluar.embedPage(hal, { left: box.x, bottom: box.y, right: box.x + box.width, top: box.y + box.height }) : null;
+        keluar.removePage(keluar.getPageCount() - 1); // halaman lama (baru saja ditambahkan) diganti halaman berukuran sasaran
+        hal = keluar.addPage([sas.W, sas.H]);
+        if (emb) hal.drawPage(emb, { x: pos.x, y: pos.y, xScale: pos.skala, yScale: pos.skala, rotate: degrees(pos.rotate) });
+        box = hal.getCropBox();
+        sudut = 0;
+        tampil = { w: sas.W, h: sas.H };
+      }
+    }
+
     const teksNomor = dok.teksNomor(i);
     if (teksNomor) {
       const aman = amankanTeks(font, teksNomor);
@@ -163,11 +229,63 @@ export async function buatPdf(dok, opsi) {
       const p = keRuangPdf(box, sudut, letak.u, letak.v);
       hal.drawText(aman.teks, { x: p.x, y: p.y, size: ukuran, font, color: rgb(0, 0, 0), rotate: degrees(sudut) });
     }
+
+    // Watermark paling akhir (di atas isi), memakai ukuran halaman akhir.
+    const wm = dok.watermark;
+    if (wm && berlakuUntuk(wm, h)) {
+      if (wm.jenis === "gambar") {
+        const g = dok.gambar.get(wm.gambar);
+        if (g) {
+          let img = gambarTertanam.get(wm.gambar);
+          if (!img) { img = await keluar.embedPng(g.png); gambarTertanam.set(wm.gambar, img); }
+          const lebar = wm.skala * tampil.w, tinggi = lebar * (g.tinggi / g.lebar);
+          for (const l of letakWatermark(wm, tampil, lebar, tinggi, [lebar / 2, tinggi / 2])) {
+            const p = keRuangPdf(box, sudut, l.u, l.v);
+            hal.drawImage(img, { x: p.x, y: p.y, width: lebar, height: tinggi, rotate: degrees(l.sudut + sudut), opacity: wm.kepekatan });
+          }
+        }
+      } else if (wm.teks) {
+        const hurufWm = await ambilHuruf("HelveticaBold");
+        const aman = amankanTeks(hurufWm, wm.teks);
+        hurufDiganti += aman.ganti;
+        const lebar = hurufWm.widthOfTextAtSize(aman.teks, wm.ukuran);
+        for (const l of letakWatermark(wm, tampil, lebar, wm.ukuran, [lebar / 2, wm.ukuran * PUSAT_HURUF])) {
+          const p = keRuangPdf(box, sudut, l.u, l.v);
+          hal.drawText(aman.teks, { x: p.x, y: p.y, size: wm.ukuran, font: hurufWm, color: warnaRgb(wm.warna), opacity: wm.kepekatan, rotate: degrees(l.sudut + sudut) });
+        }
+      }
+    }
   }
 
-  if (opsi.enkripsi) keluar.encrypt(opsi.enkripsi);
-  const bytes = await keluar.save();
-  return { bytes, hurufDiganti };
+  let akhir = keluar;
+  if (halamanSensor.length) akhir = await gantiHalamanSensor();
+  if (opsi.enkripsi) akhir.encrypt(opsi.enkripsi);
+  const bytes = await akhir.save();
+  return { bytes, hurufDiganti, halamanSensor };
+
+  // Sensor permanen: halaman yang memuat kotak sensor digambar menjadi satu gambar, lalu dokumen akhir DIBANGUN ULANG dari
+  // halaman-halaman yang tersisa. Membangun ulang itu penting: pdf-lib tidak membuang objek yang sudah tidak dipakai, sehingga
+  // bila halaman lama sekadar dihapus, teks aslinya masih tersimpan di dalam berkas. Di dokumen baru hanya objek yang
+  // terjangkau dari halaman ikut disalin. Bila halaman tidak bisa digambar, penyimpanan GAGAL (tidak pernah menghasilkan berkas
+  // yang kotaknya hanya menutupi teks).
+  async function gantiHalamanSensor() {
+    const gambarkan = opsi.rasterisasi || rasterisasiBawaan;
+    if (!gambarkan) throw new Error("Sensor permanen memerlukan penggambar halaman, tetapi tidak tersedia di sini.");
+    const sementara = await keluar.save();
+    const peta = await gambarkan(sementara, halamanSensor.slice(), DPI_SENSOR);
+    const baru = await bukaDok();
+    isiInfo(baru);
+    const n = keluar.getPageCount();
+    for (let k = 0; k < n; k++) {
+      if (!halamanSensor.includes(k)) { const [p] = await baru.copyPages(keluar, [k]); baru.addPage(p); continue; }
+      const g = peta && peta.get(k);
+      if (!g || !g.bytes || !g.bytes.length) throw new Error(`Halaman ${k + 1} tidak bisa diubah menjadi gambar, jadi sensornya tidak disimpan.`);
+      const img = await baru.embedJpg(g.bytes);
+      const p = baru.addPage([g.ptLebar, g.ptTinggi]);
+      p.drawImage(img, { x: 0, y: 0, width: g.ptLebar, height: g.ptTinggi });
+    }
+    return baru;
+  }
 }
 
 // Teks biasa -> halaman A4 (Helvetica 11 pt, tepi 2 cm). Baris panjang dilipat per kata dan teks yang panjang

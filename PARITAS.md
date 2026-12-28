@@ -31,3 +31,23 @@ Sumber pembanding: kode LUNPIA 2.2.4 dari pembuat sebelumnya. Semua fitur dipind
 | Tombol "i" penjelasan di setiap tombol | **Baru** | Panduan otomatis |
 
 Belum didukung: Excel lama `.xls` (diminta disimpan ulang sebagai `.xlsx`; versi 2.2.4 juga tidak benar-benar membacanya).
+
+## Tambahan 3.7.0 (menyamai alat PDF online yang dipakai pembanding)
+
+Rujukannya satu alat PDF berbasis web yang menawarkan kompres tingkat lanjut dan rantai "Lanjutkan ke alat lain". Semua tambahan ini berjalan di perangkat, tanpa unggah ke server.
+
+| Kemampuan | LUNPIA 3.7 | Catatan |
+|---|---|---|
+| Kompres: pilihan tingkat | Selektif, Ringan, Sedang, Maksimal | Selektif hanya menyentuh gambar yang berat (di atas ±120 KB), gambar kecil dan logo dibiarkan |
+| Kompres: ukuran sasaran | Ada (200 KB, 500 KB, 1 MB, 2 MB, 5 MB, atau MB bebas) | Pencarian biner atas 8 tingkat; bila mustahil, hasil terkecil disimpan dan pesannya jujur (termasuk bila berkas tanpa gambar) |
+| Kompres mendalam (Ghostscript) | Opsional, online | Server sendiri (`kompres-server/`), tampil hanya bila `KOMPRES_URL` diisi, tidak tercentang bawaan, dengan peringatan bahwa berkas dikirim lewat internet. Berkas ber-password tidak dikirim. Font dan vektor ikut dipadatkan; 1,25 MB menjadi 199 KB (sedang) pada berkas uji |
+| Lanjutkan ke alat lain | Ada | Setelah kompres, hasil langsung dibuka di penyunting lalu alat yang dipilih dijalankan (tanpa memilih berkas lagi) |
+| Tambah watermark | Ada | Teks atau gambar/logo; ukuran, warna, kepekatan, sudut, di tengah atau diulang memenuhi halaman, rentang halaman, pratinjau langsung |
+| Standarkan ukuran halaman | A3, A4, A5, F4 (215 x 330 mm), Letter, Legal; tegak atau mendatar | Isi dipusatkan dan diperkecil tanpa terpotong; halaman yang sudah sesuai tidak disentuh. Tautan dan isian formulir pada halaman yang diubah ukurannya tidak ikut (diberi tahu di dialog) |
+| Metadata (judul, penulis, subjek, kata kunci) | Ada | Terisi dari berkas asli; bisa dikosongkan; opsi tanpa nama pembuat |
+| Sensor permanen | Ada | Halaman yang disensor diubah menjadi gambar sehingga teks di bawah kotak benar-benar hilang dari berkas (diuji dengan pemindaian byte dan aliran). Bila tidak bisa dipastikan aman, penyimpanan dibatalkan dengan pesan, bukan menyimpan berkas yang masih bocor |
+| Potong halaman (Crop) | Ada | Manual (persen tiap sisi) atau otomatis (mendeteksi tepi kosong dengan bantalan), untuk semua halaman atau rentang tertentu, dengan pratinjau langsung dan bisa dibatalkan. Isi yang dipotong hanya disembunyikan, bukan dihapus: untuk menghilangkan rahasia pakai Sensor Permanen (dikatakan di dialognya) |
+| Isi formulir PDF | Ada | Kolom teks, kotak centang, pilihan, dan daftar dibaca dari berkas; hasil diratakan menjadi PDF biasa. Huruf di luar Latin dasar dilaporkan per kolom (tidak diam-diam menjadi "?"); satu langkah Urungkan |
+| Scan ke PDF | Ada | Kamera (atau galeri) menjadi PDF: tampilan Warna, Abu-abu, Dokumen (latar kertas diratakan), Hitam putih; putar, geser, buang per foto. Bila kamera tidak ada atau izin ditolak, galeri tetap bisa dipakai. Foto tidak dikirim ke mana pun |
+| Buka Kunci PDF | Ada | Menyimpan salinan tanpa kata sandi dari berkas yang dibuka dengan kata sandinya. Pembatasan yang dipasang pemilik (mis. tidak boleh diubah) sengaja tidak dihapus |
+| Nomor halaman, putar, pisah, PDF ke gambar | Sudah ada sejak sebelumnya | PDF ke Gambar kini juga punya kartu sendiri di Beranda dan pintasan di hasil Kompres |

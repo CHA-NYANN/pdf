@@ -8,6 +8,12 @@ import { kompresPdf, TINGKAT } from "../layanan/kompres.js";
 import { NOMOR_BAWAAN } from "../inti/dokumen.js";
 import { GAYA_NOMOR, CONTOH_AWAL, bacaNomorAwal, susunTeksNomor, formatAngka } from "../inti/nomor.js";
 import { ukuranTampil } from "../inti/geometri.js";
+import { KERTAS, NAMA_KERTAS, ORIENTASI, ukuranSasaran, sudahSesuai, namaUkuran } from "../inti/ukuran.js";
+import { WATERMARK_BAWAAN, bersihkanWatermark, ringkasWatermark } from "../inti/watermark.js";
+import { htmlWatermark, htmlPotong } from "./editor.js";
+import { bersihkanPotong, dariPersen, deteksiTepi } from "../inti/potong.js";
+import { bacaKolom, isiKolom } from "../inti/formulir.js";
+import { gambarHalaman } from "../layanan/pdfjs.js";
 import { urutkanBerkas, pindahButir } from "../inti/urutan.js";
 import { htmlAlatUrut, htmlPegangan, pasangSeret } from "../ui/seret.js";
 import { pilihBerkas, simpanBerkas, simpanBanyak, namaDasar, ukuranTeks, daftarTtd, simpanTtd, hapusTtd } from "../layanan/berkas.js";
@@ -238,6 +244,309 @@ export class Fitur {
       target: semua ? null : rentang.halaman.map((x) => dok.halaman[x - 1].id),
     }, { aksi: "Nomor Halaman", detail: `Format: ${format}, gaya: ${gaya}, halaman: ${semua ? "semua" : ringkasRentang(rentang.halaman)}, letak: ${letak}` });
     toast("Nomor halaman ditambahkan. Lihat hasilnya di setiap halaman, lalu Simpan.", { jenis: "sukses", aksi: { teks: "Urungkan", fn: () => dok.urungkan() } });
+  }
+
+  // ---------- Watermark ----------
+  async watermark() {
+    const dok = this.dok;
+    const ada = dok.watermark;
+    const w0 = bersihkanWatermark(ada || {});
+    const gambarAda = ada && ada.jenis === "gambar" ? dok.gambar.get(ada.gambar) : null;
+    let gambarBaru = null; // { png, url, lebar, tinggi, nama } yang dipilih di dialog ini
+    const idKeIndeks = w0.target ? dok.halaman.map((h, i) => (w0.target.includes(h.id) ? i + 1 : 0)).filter(Boolean) : [];
+    const isi = el(`<fieldset class="pilihan-arah"><legend data-info="watermark-jenis">Jenis</legend>
+        <label class="pilih-kartu"><input type="radio" name="wmjenis" value="teks" ${w0.jenis === "teks" ? "checked" : ""}>${ikon("teks")}<span>Tulisan</span></label>
+        <label class="pilih-kartu"><input type="radio" name="wmjenis" value="gambar" ${w0.jenis === "gambar" ? "checked" : ""}>${ikon("gambar")}<span>Gambar</span></label></fieldset>
+      <div class="wm-teks"><div class="isian"><label for="f-wm-teks" data-info="watermark-teks">Tulisan</label><input id="f-wm-teks" type="text" maxlength="80" value="${esc(w0.teks)}" autocomplete="off"></div>
+        <div class="kisi-2"><div class="isian"><label for="f-wm-ukuran" data-info="watermark-ukuran">Ukuran huruf</label><input id="f-wm-ukuran" type="number" min="8" max="400" value="${w0.ukuran}"></div>
+          <div class="isian"><label for="f-wm-warna" data-info="watermark-warna">Warna</label><input id="f-wm-warna" type="color" value="${esc(w0.warna)}"></div></div></div>
+      <div class="wm-gambar" hidden><div class="isian"><label data-info="watermark-gambar">Gambar</label>
+          <div class="sebaris"><button type="button" class="tombol kecil" data-pilih-gambar>${ikon("gambar")}<span>Pilih gambar…</span></button> <span class="bantu" data-nama-gambar>${gambarAda ? "Gambar yang sudah terpasang" : "Belum dipilih"}</span></div></div>
+        <div class="isian"><label for="f-wm-skala" data-info="watermark-skala">Lebar gambar</label><div class="rentang-baris"><input id="f-wm-skala" type="range" min="5" max="100" step="5" value="${Math.round(w0.skala * 100)}"><output>${Math.round(w0.skala * 100)}%</output></div></div></div>
+      <div class="isian"><label for="f-wm-kep" data-info="watermark-kepekatan">Kepekatan</label><div class="rentang-baris"><input id="f-wm-kep" type="range" min="5" max="100" step="5" value="${Math.round(w0.kepekatan * 100)}"><output>${Math.round(w0.kepekatan * 100)}%</output></div></div>
+      <div class="kisi-2"><div class="isian"><label for="f-wm-sudut" data-info="watermark-sudut">Sudut (derajat)</label><input id="f-wm-sudut" type="number" min="-180" max="180" value="${w0.sudut}">
+          <div class="chip-baris">${[0, 45, 90, -45].map((d) => `<button type="button" class="chip" data-sudut="${d}">${d}°</button>`).join("")}</div></div>
+        <div class="isian"><label for="f-wm-pola" data-info="watermark-pola">Pola</label><select id="f-wm-pola"><option value="tengah" ${w0.pola === "tengah" ? "selected" : ""}>Di tengah halaman</option><option value="ubin" ${w0.pola === "ubin" ? "selected" : ""}>Diulang memenuhi halaman</option></select></div></div>
+      <div class="isian"><label for="f-wm-hal" data-info="watermark-halaman">Halaman yang diberi watermark</label><input id="f-wm-hal" type="text" placeholder="Kosong = semua (1-${dok.jumlah})" value="${esc(w0.target ? ringkasRentang(idKeIndeks) : "")}" autocomplete="off"></div>
+      <div class="pratinjau-watermark" aria-label="Pratinjau watermark"></div><p class="bantu" style="text-align:center">Pratinjau halaman ${this.aktif() + 1}</p><p class="galat" hidden></p>`);
+    const q = (s) => isi.querySelector(s);
+    const jenis = () => q("input[name=wmjenis]:checked").value;
+    const baca = () => {
+      const r = bacaRentang(q("#f-wm-hal").value, dok.jumlah);
+      const semua = !r.galat && (!r.halaman.length || r.halaman.length === dok.jumlah);
+      const opsi = bersihkanWatermark({
+        jenis: jenis(), teks: q("#f-wm-teks").value, ukuran: q("#f-wm-ukuran").value, warna: q("#f-wm-warna").value,
+        kepekatan: q("#f-wm-kep").value / 100, sudut: q("#f-wm-sudut").value, pola: q("#f-wm-pola").value, skala: q("#f-wm-skala").value / 100,
+        target: semua || r.galat ? null : r.halaman.map((x) => dok.halaman[x - 1].id),
+      });
+      return { opsi, rentang: r };
+    };
+    const ukur = document.createElement("canvas").getContext("2d");
+    const pratinjau = () => {
+      const { opsi } = baca();
+      const wadah = q(".pratinjau-watermark");
+      const h = dok.halaman[this.aktif()] || dok.halaman[0];
+      const t = ukuranTampil(h.box, dok.sudut(h));
+      const s = 150 / t.w;
+      wadah.style.aspectRatio = `${t.w} / ${t.h}`;
+      const sementara = Object.assign({}, opsi, { target: null, gambar: "baru" });
+      const palsu = { watermark: sementara, halaman: [{ id: "x" }], gambar: new Map() };
+      const g = gambarBaru || gambarAda;
+      if (g) palsu.gambar.set("baru", g);
+      wadah.innerHTML = (opsi.jenis === "gambar" && !g) ? "" : htmlWatermark(palsu, 0, s, ukur, t);
+    };
+    const tampilJenis = () => { q(".wm-teks").hidden = jenis() !== "teks"; q(".wm-gambar").hidden = jenis() !== "gambar"; };
+    tampilJenis();
+    pratinjau();
+    isi.addEventListener("input", (e) => {
+      if (e.target.type === "range") e.target.parentElement.querySelector("output").textContent = e.target.value + "%";
+      q(".galat").hidden = true;
+      pratinjau();
+    });
+    isi.addEventListener("change", () => { tampilJenis(); pratinjau(); });
+    isi.addEventListener("click", async (e) => {
+      const c = e.target.closest("[data-sudut]");
+      if (c) { q("#f-wm-sudut").value = c.dataset.sudut; pratinjau(); return; }
+      if (!e.target.closest("[data-pilih-gambar]")) return;
+      const [b] = await pilihBerkas({ jenis: "gambar" });
+      if (!b) return;
+      if (!jenisGambar(b.bytes)) { const g = q(".galat"); g.textContent = "Pilih berkas gambar (JPG, PNG, WEBP, BMP, atau GIF)."; g.hidden = false; return; }
+      try {
+        const { img } = await muatGambar(b.bytes, b.tipe);
+        const g = await olahTandaTangan(img, { hapusLatar: false, pangkas: false });
+        gambarBaru = { png: g.png, url: g.url, lebar: g.lebar, tinggi: g.tinggi, nama: b.nama };
+        q("[data-nama-gambar]").textContent = b.nama;
+        q(".galat").hidden = true;
+        pratinjau();
+      } catch (er) { const g = q(".galat"); g.textContent = "Gambar tidak bisa dibaca: " + ((er && er.message) || er); g.hidden = false; }
+    });
+    const tombol = [{ teks: "Batal", nilai: "batal" }];
+    if (ada) tombol.push({ teks: "Hapus watermark", jenis: "bahaya", nilai: "hapus" });
+    tombol.push({ teks: ada ? "Perbarui" : "Pasang watermark", jenis: "utama", nilai: "pasang", sebelum: () => {
+      const galat = q(".galat");
+      const tampil = (t) => { galat.textContent = t; galat.hidden = false; return false; };
+      const { opsi, rentang } = baca();
+      if (rentang.galat) return tampil(rentang.galat);
+      if (opsi.jenis === "teks" && !opsi.teks.trim()) return tampil("Isi tulisan watermark.");
+      if (opsi.jenis === "gambar" && !gambarBaru && !gambarAda) return tampil("Pilih gambar untuk watermark.");
+      galat.hidden = true;
+    } });
+    const r = await bukaDialog({ judul: "Watermark", info: "alat-watermark", isi, tombol });
+    if (!r || r.nilai === "batal") return;
+    if (r.nilai === "hapus") { dok.aturWatermark(null, { aksi: "Watermark", detail: "Watermark dihapus" }); toast("Watermark dihapus.", { aksi: { teks: "Urungkan", fn: () => dok.urungkan() } }); return; }
+    const { opsi } = baca();
+    if (opsi.jenis === "gambar") opsi.gambar = gambarBaru ? dok.daftarGambar(gambarBaru.png, gambarBaru.url, gambarBaru.lebar, gambarBaru.tinggi) : ada.gambar;
+    else opsi.gambar = null;
+    dok.aturWatermark(opsi, { aksi: "Watermark", detail: ringkasWatermark(opsi) });
+    toast("Watermark dipasang. Lihat hasilnya di setiap halaman, lalu Simpan.", { jenis: "sukses", aksi: { teks: "Urungkan", fn: () => dok.urungkan() } });
+  }
+
+  // ---------- Standarkan ukuran halaman ----------
+  // ---------- Isi Formulir PDF ----------
+  async formulir() {
+    const dok = this.dok;
+    const idSumber = [...new Set(dok.halaman.map((h) => h.sumber))];
+    const grup = [];
+    try {
+      muat("Membaca kolom formulir…");
+      await jeda();
+      for (const id of idSumber) {
+        let kolom = [];
+        try { kolom = await bacaKolom(dok.sumber.get(id)); } catch (e) { kolom = []; }
+        const ada = kolom.map((k) => { const i = k.halaman >= 0 ? dok.halaman.findIndex((h) => h.sumber === id && h.indeks === k.halaman) : -1; return Object.assign({}, k, { urut: i }); }).filter((k) => k.halaman < 0 || k.urut >= 0);
+        ada.sort((a, b) => (a.urut < 0 ? 1e9 : a.urut) - (b.urut < 0 ? 1e9 : b.urut));
+        if (ada.length) grup.push({ id, nama: dok.sumber.get(id).nama, kolom: ada });
+      }
+    } finally { selesaiMuat(); }
+    if (!grup.length) { pesan("Tidak ada kolom formulir", "<p>PDF ini tidak punya kolom formulir yang bisa diisi. Untuk menulis di atas dokumen biasa, pakai alat <strong>Teks</strong>.</p>"); return; }
+    const banyakSumber = grup.length > 1;
+    let nomor = 0;
+    const baris = (g, k) => {
+      const id = "f-form-" + (nomor++);
+      k.idDom = id;
+      const hal = k.urut >= 0 ? `<small class="bantu"> · halaman ${k.urut + 1}</small>` : "";
+      const label = `<label for="${id}" data-info="formulir-kolom">${esc(k.nama)}${hal}</label>`;
+      const mati = k.bacaSaja ? " disabled" : "";
+      let kontrol;
+      if (k.jenis === "teks") kontrol = k.banyakBaris ? `<textarea id="${id}" rows="3"${k.maksPanjang ? ` maxlength="${k.maksPanjang}"` : ""}${mati}>${esc(k.nilai)}</textarea>` : `<input id="${id}" type="text" value="${esc(k.nilai)}"${k.maksPanjang ? ` maxlength="${k.maksPanjang}"` : ""} autocomplete="off"${mati}>`;
+      else if (k.jenis === "centang") return `<div class="isian isian-centang"><label class="pilih-baris" for="${id}"><input id="${id}" type="checkbox" ${k.nilai ? "checked" : ""}${mati}> <span>${esc(k.nama)}${hal}</span></label></div>`;
+      else kontrol = `<select id="${id}"${mati}><option value=""></option>${k.pilihan.map((o) => `<option value="${esc(o)}" ${(Array.isArray(k.nilai) ? k.nilai[0] : k.nilai) === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+      return `<div class="isian">${label}${kontrol}</div>`;
+    };
+    const isi = el(`<p class="bantu">Isi kolom di bawah, lalu tekan <strong>Isi dan ratakan</strong>. Hanya kolom yang Anda ubah yang ditulis. Hasilnya diratakan: isian menjadi bagian halaman dan tidak bisa diubah lagi (bisa diurungkan).</p>
+      <div class="daftar-formulir">${grup.map((g) => `${banyakSumber ? `<h3 class="judul-formulir">${esc(g.nama)}</h3>` : ""}${g.kolom.map((k) => baris(g, k)).join("")}`).join("")}</div><p class="galat" hidden></p>`);
+    const nilaiDom = (k) => { const e = isi.querySelector("#" + k.idDom); return k.jenis === "centang" ? e.checked : e.value; };
+    const awal = (k) => k.jenis === "daftar" ? (k.nilai[0] || "") : k.nilai;
+    const ubah = []; // { g, nilai: { nama: v } }
+    const r = await bukaDialog({ judul: "Isi Formulir PDF", info: "aksi-formulir", isi, tombol: [{ teks: "Batal", nilai: false }, { teks: "Isi dan ratakan", jenis: "utama", nilai: true, sebelum: () => {
+      ubah.length = 0;
+      for (const g of grup) {
+        const nilai = {};
+        for (const k of g.kolom) if (!k.bacaSaja && nilaiDom(k) !== awal(k)) nilai[k.nama] = nilaiDom(k);
+        if (Object.keys(nilai).length) ubah.push({ g, nilai });
+      }
+      if (!ubah.length) { const gl = isi.querySelector(".galat"); gl.textContent = "Belum ada kolom yang diubah."; gl.hidden = false; return false; }
+    } }] });
+    if (!r || !r.nilai) return;
+    const daftar = [], gagal = [];
+    let jumlah = 0;
+    try {
+      muat("Mengisi formulir…");
+      await jeda();
+      for (const { g, nilai } of ubah) {
+        const h = await isiKolom(dok.sumber.get(g.id), nilai);
+        daftar.push({ id: g.id, bytes: h.bytes });
+        jumlah += Object.keys(nilai).length - h.gagal.length;
+        gagal.push(...h.gagal);
+      }
+    } catch (e) { selesaiMuat(); this.app.galat("Formulir tidak bisa diisi", e); return; }
+    selesaiMuat();
+    if (jumlah <= 0) { pesan("Formulir tidak diisi", `<p>Tidak ada kolom yang berhasil ditulis.</p><ul>${gagal.map((x) => `<li><strong>${esc(x.nama)}</strong>: ${esc(x.alasan)}</li>`).join("")}</ul>`); return; }
+    dok.gantiSumber(daftar, { aksi: "Isi Formulir", detail: `${jumlah} kolom diisi dan diratakan` });
+    toast(`${jumlah} kolom diisi dan diratakan.${gagal.length ? ` ${gagal.length} kolom dilewati: ${gagal.map((x) => x.nama).join(", ")}.` : ""}`, { jenis: gagal.length ? "peringatan" : "sukses", lama: gagal.length ? 9000 : 6000, aksi: { teks: "Urungkan", fn: () => dok.urungkan() } });
+  }
+
+  // Menggambar satu halaman (sebagaimana tampak, sudah diputar) ke kanvas kecil untuk pratinjau dan deteksi tepi
+  async kanvasHalaman(h, lebarCss) {
+    const pdf = await this.app.pdfSumber(h.sumber);
+    const hal = await pdf.getPage(h.indeks + 1);
+    const sudut = this.dok.sudut(h);
+    const vp = hal.getViewport({ scale: 1, rotation: sudut });
+    const k = document.createElement("canvas");
+    await gambarHalaman(hal, k, lebarCss / vp.width, sudut).promise;
+    return k;
+  }
+
+  // ---------- Potong halaman (Crop) ----------
+  async potong() {
+    const dok = this.dok;
+    const adaPotong = dok.halaman.some((h) => h.potong);
+    const isi = el(`<fieldset class="pilihan-arah"><legend data-info="potong-mode">Cara memotong</legend>
+        <label class="pilih-kartu"><input type="radio" name="ptmode" value="manual" checked>${ikon("potong")}<span>Atur sendiri</span></label>
+        <label class="pilih-kartu"><input type="radio" name="ptmode" value="otomatis">${ikon("ttdOtomatis")}<span>Otomatis</span></label></fieldset>
+      <div class="pt-manual"><div class="kisi-4">${[["kiri", "Kiri"], ["atas", "Atas"], ["kanan", "Kanan"], ["bawah", "Bawah"]].map(([k, t]) => `<div class="isian"><label for="f-pt-${k}" data-info="potong-sisi">${t} (%)</label><input id="f-pt-${k}" type="number" min="0" max="45" step="1" value="0" inputmode="decimal"></div>`).join("")}</div></div>
+      <div class="pt-otomatis" hidden><div class="isian"><label for="f-pt-bantalan" data-info="potong-bantalan">Ruang di sekeliling isi (%)</label><input id="f-pt-bantalan" type="number" min="0" max="20" step="0.5" value="1.5" inputmode="decimal"></div>
+        <p class="bantu">LUNPIA mencari tepi isi tiap halaman lalu membuang ruang kosong di luarnya. Tiap halaman dipotong menurut isinya sendiri.</p></div>
+      <div class="isian"><label for="f-pt-hal" data-info="potong-halaman">Halaman yang dipotong</label><input id="f-pt-hal" type="text" placeholder="Kosong = semua (1-${dok.jumlah})" autocomplete="off"></div>
+      <div class="pratinjau-potong" aria-label="Pratinjau potongan"></div><p class="bantu" style="text-align:center">Pratinjau halaman ${this.aktif() + 1}</p>
+      <p class="bantu">Bagian yang dipotong hanya disembunyikan, tidak dihapus dari berkas. Untuk menutup data rahasia pakai Sensor Permanen.</p><p class="bantu pt-status" role="status" hidden></p><p class="galat" hidden></p>`);
+    const q = (x) => isi.querySelector(x);
+    const mode = () => q("input[name=ptmode]:checked").value;
+    const hPrev = dok.halaman[this.aktif()] || dok.halaman[0];
+    let kanvasPrev = null;
+    const potongDariIsian = () => dariPersen({ kiri: q("#f-pt-kiri").value, atas: q("#f-pt-atas").value, kanan: q("#f-pt-kanan").value, bawah: q("#f-pt-bawah").value });
+    const potongOtomatis = (k, bantalan) => {
+      const ctx = k.getContext("2d", { willReadFrequently: true });
+      return deteksiTepi(ctx.getImageData(0, 0, k.width, k.height).data, k.width, k.height, { bantalan: Math.max(0, bantalan) / 100 });
+    };
+    const gambarPratinjau = () => {
+      const w = q(".pratinjau-potong");
+      if (!kanvasPrev) return;
+      const p = mode() === "manual" ? potongDariIsian() : potongOtomatis(kanvasPrev, parseFloat(q("#f-pt-bantalan").value) || 0);
+      w.querySelectorAll(".potong-lapisan").forEach((x) => x.remove());
+      w.insertAdjacentHTML("beforeend", htmlPotong({ potong: p }));
+    };
+    this.kanvasHalaman(hPrev, 220).then((k) => { kanvasPrev = k; q(".pratinjau-potong").prepend(k); gambarPratinjau(); }).catch(() => { q(".pratinjau-potong").hidden = true; });
+    const tampilMode = () => { q(".pt-manual").hidden = mode() !== "manual"; q(".pt-otomatis").hidden = mode() !== "otomatis"; gambarPratinjau(); };
+    isi.addEventListener("input", () => { q(".galat").hidden = true; gambarPratinjau(); });
+    isi.addEventListener("change", tampilMode);
+    let hasil = null; // { peta, ringkas }
+    const tombol = [{ teks: "Batal", nilai: "batal" }];
+    if (adaPotong) tombol.push({ teks: "Hapus potongan", jenis: "bahaya", nilai: "hapus" });
+    tombol.push({ teks: "Potong", jenis: "utama", nilai: "potong", sebelum: async () => {
+      const galat = q(".galat");
+      const r = bacaRentang(q("#f-pt-hal").value, dok.jumlah);
+      if (r.galat) { galat.textContent = r.galat; galat.hidden = false; return false; }
+      const sasaran = (r.halaman.length ? r.halaman : dok.halaman.map((_, i) => i + 1)).map((n) => dok.halaman[n - 1]);
+      const peta = new Map();
+      if (mode() === "manual") {
+        const p = potongDariIsian();
+        if (!p) { galat.textContent = "Isi minimal satu sisi yang akan dibuang (persen)."; galat.hidden = false; return false; }
+        for (const h of sasaran) peta.set(h.id, p);
+        hasil = { peta, dipotong: sasaran.length, dilewati: 0, ringkas: `kiri ${Math.round(p.l * 100)}%, atas ${Math.round(p.t * 100)}%, kanan ${Math.round(p.r * 100)}%, bawah ${Math.round(p.b * 100)}%` };
+      } else {
+        const bantalan = parseFloat(q("#f-pt-bantalan").value) || 0, status = q(".pt-status");
+        let dipotong = 0, dilewati = 0;
+        try {
+          for (let i = 0; i < sasaran.length; i++) {
+            status.hidden = false; status.textContent = `Mencari tepi isi… halaman ${i + 1} dari ${sasaran.length}`;
+            await jeda();
+            const p = potongOtomatis(await this.kanvasHalaman(sasaran[i], 260), bantalan);
+            if (p) { peta.set(sasaran[i].id, p); dipotong++; } else dilewati++;
+          }
+        } finally { status.hidden = true; }
+        if (!dipotong) { galat.textContent = "Tidak ada ruang kosong yang bisa dibuang: halaman kosong, atau isinya sudah memenuhi halaman."; galat.hidden = false; return false; }
+        hasil = { peta, dipotong, dilewati, ringkas: `otomatis, ruang sisa ${bantalan}%` };
+      }
+    } });
+    const r = await bukaDialog({ judul: "Potong Halaman", info: "aksi-potong", isi, tombol });
+    if (!r || r.nilai === "batal") return;
+    if (r.nilai === "hapus") {
+      const peta = new Map(dok.halaman.filter((h) => h.potong).map((h) => [h.id, null]));
+      dok.aturPotong(peta, { aksi: "Crop", detail: "Potongan dihapus" });
+      toast("Potongan dihapus.", { aksi: { teks: "Urungkan", fn: () => dok.urungkan() } });
+      return;
+    }
+    if (!hasil) return;
+    dok.aturPotong(hasil.peta, { aksi: "Crop", detail: `${hasil.dipotong} halaman, ${hasil.ringkas}` });
+    toast(`${hasil.dipotong} halaman dipotong${hasil.dilewati ? ` (${hasil.dilewati} dilewati: kosong atau tidak ada yang bisa dibuang)` : ""}. Berlaku saat Simpan.`, { jenis: "sukses", lama: 6000, aksi: { teks: "Urungkan", fn: () => dok.urungkan() } });
+  }
+
+  async ukuran() {
+    const dok = this.dok;
+    const o = Object.assign({ kertas: "A4", orientasi: "ikuti" }, dok.ukuranHalaman || {});
+    const isi = el(`<div class="isian"><label for="f-uk-kertas" data-info="ukuran-kertas">Ukuran kertas</label>
+        <select id="f-uk-kertas">${Object.keys(KERTAS).map((k) => `<option value="${k}" ${k === o.kertas ? "selected" : ""}>${NAMA_KERTAS[k]}</option>`).join("")}</select></div>
+      <fieldset><legend data-info="ukuran-arah">Arah halaman</legend>${ORIENTASI.map(([v, t]) => `<label class="pilih-baris"><input type="radio" name="ukarah" value="${v}" ${v === o.orientasi ? "checked" : ""}> ${t}</label>`).join("")}</fieldset>
+      <p class="pratinjau" aria-live="polite"></p>
+      <p class="bantu">Isi halaman diperkecil atau diperbesar sampai muat tanpa terpotong dan tanpa diregangkan, lalu diletakkan di tengah. Tautan dan isian formulir pada halaman yang diubah ukurannya tidak ikut terbawa. Perubahan berlaku saat Simpan; di layar halaman tetap tampil dengan ukuran aslinya.</p>`);
+    const hitung = () => {
+      const kertas = isi.querySelector("#f-uk-kertas").value, arah = isi.querySelector("input[name=ukarah]:checked").value;
+      let ubah = 0;
+      for (const h of dok.halaman) {
+        const t = ukuranTampil(h.box, dok.sudut(h));
+        const s = ukuranSasaran(kertas, arah, t.w, t.h);
+        if (!sudahSesuai(t.w, t.h, s.W, s.H)) ubah++;
+      }
+      isi.querySelector(".pratinjau").textContent = ubah ? `${ubah} dari ${dok.jumlah} halaman akan disesuaikan.` : `Semua halaman sudah berukuran ini; tidak ada yang berubah.`;
+    };
+    isi.addEventListener("change", hitung);
+    hitung();
+    const tombol = [{ teks: "Batal", nilai: "batal" }];
+    if (dok.ukuranHalaman) tombol.push({ teks: "Hapus pengaturan", jenis: "bahaya", nilai: "hapus" });
+    tombol.push({ teks: dok.ukuranHalaman ? "Perbarui" : "Terapkan", jenis: "utama", nilai: "pasang" });
+    const r = await bukaDialog({ judul: "Standarkan Ukuran", info: "alat-ukuran", isi, tombol });
+    if (!r || r.nilai === "batal") return;
+    if (r.nilai === "hapus") { dok.aturUkuran(null, { aksi: "Standarkan Ukuran", detail: "Pengaturan ukuran dihapus" }); toast("Pengaturan ukuran dihapus."); return; }
+    const opsi = { kertas: isi.querySelector("#f-uk-kertas").value, orientasi: isi.querySelector("input[name=ukarah]:checked").value };
+    dok.aturUkuran(opsi, { aksi: "Standarkan Ukuran", detail: namaUkuran(opsi) });
+    toast(`Ukuran ${namaUkuran(opsi)} akan diterapkan saat Simpan.`, { jenis: "sukses", aksi: { teks: "Urungkan", fn: () => dok.urungkan() } });
+  }
+
+  // ---------- Metadata ----------
+  async metadata() {
+    const dok = this.dok;
+    const m = dok.meta || { judul: dok.infoAsli.judul || namaDasar(dok.nama), penulis: dok.infoAsli.penulis, subjek: dok.infoAsli.subjek, kataKunci: dok.kataKunci, tanpaPembuat: false };
+    const isi = el(`<div class="isian"><label for="f-md-judul" data-info="meta-judul">Judul</label><input id="f-md-judul" type="text" value="${esc(m.judul)}" autocomplete="off"></div>
+      <div class="isian"><label for="f-md-penulis" data-info="meta-penulis">Penulis</label><input id="f-md-penulis" type="text" value="${esc(m.penulis)}" autocomplete="off"></div>
+      <div class="isian"><label for="f-md-subjek" data-info="meta-subjek">Subjek</label><input id="f-md-subjek" type="text" value="${esc(m.subjek)}" autocomplete="off"></div>
+      <div class="isian"><label for="f-md-kata" data-info="meta-kata">Kata kunci</label><input id="f-md-kata" type="text" value="${esc(m.kataKunci)}" autocomplete="off"></div>
+      <label class="pilih-baris"><input type="checkbox" id="f-md-pembuat" ${m.tanpaPembuat ? "checked" : ""}> <span data-info="meta-pembuat">Jangan cantumkan LUNPIA sebagai pembuat berkas</span></label>
+      <p><button type="button" class="tombol kecil" data-kosongkan>Kosongkan semua isian</button></p>`);
+    isi.addEventListener("click", (e) => {
+      if (!e.target.closest("[data-kosongkan]")) return;
+      for (const id of ["judul", "penulis", "subjek", "kata"]) isi.querySelector("#f-md-" + id).value = "";
+      isi.querySelector("#f-md-pembuat").checked = true;
+    });
+    const tombol = [{ teks: "Batal", nilai: "batal" }];
+    if (dok.meta) tombol.push({ teks: "Kembalikan bawaan", jenis: "bahaya", nilai: "hapus" });
+    tombol.push({ teks: "Terapkan", jenis: "utama", nilai: "pasang" });
+    const r = await bukaDialog({ judul: "Metadata", info: "alat-metadata", isi, tombol });
+    if (!r || r.nilai === "batal") return;
+    if (r.nilai === "hapus") { dok.aturMeta(null, { aksi: "Metadata", detail: "Kembali ke bawaan" }); toast("Metadata kembali ke bawaan."); return; }
+    const v = (id) => isi.querySelector("#f-md-" + id).value.trim();
+    dok.aturMeta({ judul: v("judul"), penulis: v("penulis"), subjek: v("subjek"), kataKunci: v("kata"), tanpaPembuat: isi.querySelector("#f-md-pembuat").checked }, { aksi: "Metadata", detail: "Judul, penulis, subjek, atau kata kunci diubah" });
+    toast("Metadata diatur. Berlaku saat Simpan.", { jenis: "sukses", aksi: { teks: "Urungkan", fn: () => dok.urungkan() } });
   }
 
   // ---------- Tanda tangan: memilih dan menyiapkan gambar ----------
@@ -501,6 +810,25 @@ export class Fitur {
     await this.simpan({ enkripsi: { userPassword: "", ownerPassword: acakSandi(), permissions: izin }, akhiran: "_terkunci", pesanSukses: "Berkas terkunci tersimpan", catatan: { aksi: "Lock Document (Read-Only)", detail: `Cetak ${izin.printing ? "boleh" : "dilarang"}, salin ${izin.copying ? "boleh" : "dilarang"}` } });
   }
 
+  // Buka Kunci: simpan salinan tanpa kata sandi dari berkas yang sudah dibuka dengan kata sandinya.
+  // Pembatasan pemilik (tidak boleh diubah, dsb.) sengaja TIDAK dihapus: itu pengaman yang dipasang pemiliknya.
+  async bukaKunci() {
+    const dok = this.dok;
+    if (!dok || dok.jumlah === 0) return;
+    const berSandi = [...dok.sumber.values()].some((s) => typeof s.sandi === "string");
+    if (dok.izin && !dok.izin.editing) {
+      await pesan("Berkas dikunci pemiliknya", `<p>Berkas ini dibatasi oleh pemiliknya (misalnya tidak boleh diubah). LUNPIA tidak menghapus pembatasan seperti itu. Bila Anda berhak mengubahnya, minta berkas yang tidak dikunci kepada pemiliknya.</p>${berSandi ? '<p class="bantu">Kata sandi buka sudah benar, tetapi pembatasan pemilik tetap berlaku.</p>' : ""}`);
+      return;
+    }
+    if (!berSandi) {
+      await pesan("Berkas ini tidak memakai kata sandi", `<p>Berkas ini bisa dibuka tanpa kata sandi, jadi tidak ada yang perlu dibuka kuncinya. Untuk menyimpan salinan biasa, tekan Simpan.</p>`);
+      return;
+    }
+    const ya = await bukaDialog({ judul: "Buka Kunci PDF", info: "aksi-bukakunci", isi: `<p>Berkas dibuka dengan kata sandi yang Anda masukkan tadi. Salinan yang disimpan <strong>tidak memakai kata sandi lagi</strong>, jadi siapa pun yang menerimanya bisa membukanya.</p><p class="bantu">Berkas aslinya tidak diubah.</p>`, tombol: [{ teks: "Batal", nilai: false }, { teks: "Lanjut simpan", jenis: "utama", nilai: true }] });
+    if (!ya || !ya.nilai) return;
+    await this.simpan({ akhiran: "_unlocked", judul: "Simpan salinan tanpa kata sandi", pesanSukses: "Salinan tanpa kata sandi tersimpan", catatan: { aksi: "Buka Kunci", detail: "Disimpan tanpa kata sandi buka" } });
+  }
+
   // ---------- Bagikan ----------
   // PDF dibuat dulu, baru tombol "Bagikan" ditampilkan: lembar bagikan hanya boleh dibuka langsung dari ketukan.
   async bagikanDokumen() {
@@ -523,7 +851,7 @@ export class Fitur {
   }
 
   // ---------- Simpan ----------
-  async simpan({ enkripsi = null, akhiran = null, pesanSukses = "Tersimpan", catatan = null } = {}) {
+  async simpan({ enkripsi = null, akhiran = null, pesanSukses = "Tersimpan", catatan = null, formatAwal = "pdf", judul = null } = {}) {
     const dok = this.dok;
     if (!dok || dok.jumlah === 0) { toast("Tidak ada halaman untuk disimpan.", { jenis: "peringatan" }); return false; }
     const adaTtd = dok.halaman.some((h) => h.tempelan.some((t) => t.jenis === "gambar"));
@@ -538,7 +866,7 @@ export class Fitur {
       ${enkripsi ? "" : `<div class="isian pdf-saja"><label for="f-simpan-kompres" data-info="simpan-kompres">Ukuran berkas</label><select id="f-simpan-kompres"><option value="">Asli (tanpa kompresi)</option>${Object.entries(TINGKAT).map(([k, t]) => `<option value="${k}">${esc(t.nama)}</option>`).join("")}</select></div>`}
       <div class="isian pdf-saja"><label for="f-simpan-petugas" data-info="simpan-petugas">Nama petugas</label><input id="f-simpan-petugas" type="text" value="${esc(petugas)}" placeholder="Dicatat di riwayat perubahan" autocomplete="name"></div>
       <label class="pilih-baris pdf-saja"><input type="checkbox" id="f-simpan-riwayat" ${dok.catatRiwayat ? "checked" : ""}> <span data-info="simpan-riwayat">Catat riwayat perubahan di berkas</span></label>
-      <p class="bantu">${dok.jumlah} halaman${dok.nomor ? ", dengan nomor halaman" : ""}${adaTtd ? ", dengan tanda tangan" : ""}${enkripsi ? (enkripsi.userPassword ? ", dengan password" : ", terkunci") : ""}.</p>`);
+      <p class="bantu">${dok.jumlah} halaman${dok.nomor ? ", dengan nomor halaman" : ""}${dok.watermark ? ", dengan watermark" : ""}${dok.ukuranHalaman ? ", ukuran " + namaUkuran(dok.ukuranHalaman) : ""}${adaTtd ? ", dengan tanda tangan" : ""}${enkripsi ? (enkripsi.userPassword ? ", dengan password" : ", terkunci") : ""}.</p>`);
     const ubahEkstensi = () => {
       const f = (isi.querySelector("input[name=fmt]:checked") || { value: "pdf" }).value;
       const kolom = isi.querySelector("#f-simpan-nama");
@@ -548,7 +876,8 @@ export class Fitur {
       const c = isi.querySelector("[data-catatan-gambar]"); if (c) c.hidden = f === "pdf";
     };
     isi.addEventListener("change", (e) => { if (e.target.name === "fmt") ubahEkstensi(); });
-    const r = await bukaDialog({ judul: "Simpan", info: "alat-simpan", isi, tombol: [{ teks: "Batal", nilai: false }, { teks: "Simpan", jenis: "utama", nilai: true }] });
+    if (!enkripsi && formatAwal !== "pdf") { const rb = isi.querySelector(`input[name=fmt][value=${formatAwal}]`); if (rb) { rb.checked = true; ubahEkstensi(); } } // "PDF ke gambar": dialog Simpan langsung berformat gambar
+    const r = await bukaDialog({ judul: judul || (formatAwal !== "pdf" && !enkripsi ? "PDF ke gambar" : "Simpan"), info: "alat-simpan", isi, tombol: [{ teks: "Batal", nilai: false }, { teks: "Simpan", jenis: "utama", nilai: true }] });
     if (!r || !r.nilai) return false;
     const fmt = (isi.querySelector("input[name=fmt]:checked") || { value: "pdf" }).value;
     let nama = isi.querySelector("#f-simpan-nama").value.trim() || dasar + (fmt === "pdf" ? ".pdf" : "." + fmt);

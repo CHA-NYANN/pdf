@@ -23,6 +23,10 @@ export class Dokumen {
     this.gambar = new Map();   // id -> { png: Uint8Array, url: string, lebar, tinggi }
     this.halaman = [];         // [{ id, sumber, indeks, putar, rotasiAsli, box, tempelan: [] }]
     this.nomor = null;         // null atau { format, posisi, ukuran, gaya, awal, target }
+    this.watermark = null;     // null atau pilihan watermark (lihat watermark.js)
+    this.ukuranHalaman = null; // null atau { kertas: "A4"|"F4"|..., orientasi: "ikuti"|"tegak"|"mendatar" } (diterapkan saat dibuat PDF)
+    this.meta = null;          // null atau { judul, penulis, subjek, kataKunci, tanpaPembuat } (null = bawaan LUNPIA)
+    this.infoAsli = { judul: "", penulis: "", subjek: "" }; // isian berkas pertama, untuk mengisi dialog Metadata
     this.log = [];             // riwayat perubahan, terbaru di depan: [{ timestamp, user, action, details }]
     this.kataKunci = "";       // isi Keywords berkas asli tanpa riwayat (dipertahankan saat menyimpan)
     this.petugas = "";         // nama yang dicatat pada riwayat; kosong = diisi saat menyimpan
@@ -37,8 +41,12 @@ export class Dokumen {
   // ---------- pemberitahuan dan riwayat ----------
   dengar(fn) { this.pendengar.add(fn); return () => this.pendengar.delete(fn); }
   kabari(jenis) { for (const fn of this.pendengar) fn(jenis); }
-  potret() { return JSON.stringify({ halaman: this.halaman, nomor: this.nomor, log: this.log }); }
-  pulihkan(teks) { const o = JSON.parse(teks); this.halaman = o.halaman; this.nomor = o.nomor; this.log = o.log || []; }
+  potret() { return JSON.stringify({ halaman: this.halaman, nomor: this.nomor, watermark: this.watermark, ukuranHalaman: this.ukuranHalaman, meta: this.meta, log: this.log }); }
+  pulihkan(teks) {
+    const o = JSON.parse(teks);
+    this.halaman = o.halaman; this.nomor = o.nomor; this.log = o.log || [];
+    this.watermark = o.watermark || null; this.ukuranHalaman = o.ukuranHalaman || null; this.meta = o.meta || null;
+  }
   // Mencatat satu baris riwayat. Dipanggil setelah catat() supaya Urungkan ikut menghapus catatannya.
   catatLog(aksi, detail) {
     if (!this.catatRiwayat) return;
@@ -178,6 +186,55 @@ export class Dokumen {
     if (ket) this.catatLog(ket.aksi, ket.detail);
     this.kabari("tempelan");
   }
+  // ---------- watermark, ukuran halaman, metadata ----------
+  // Ketiganya disimpan sebagai pengaturan dokumen (seperti nomor halaman) dan baru "dipanggang" saat PDF dibuat, jadi
+  // bisa diubah, dihapus, dan diurungkan kapan saja.
+  aturWatermark(opsi, ket) {
+    this.catat();
+    this.watermark = opsi ? Object.assign({}, opsi) : null;
+    if (ket) this.catatLog(ket.aksi, ket.detail);
+    this.kabari("tempelan");
+  }
+  aturUkuran(opsi, ket) {
+    this.catat();
+    this.ukuranHalaman = opsi ? Object.assign({}, opsi) : null;
+    if (ket) this.catatLog(ket.aksi, ket.detail);
+    this.kabari("tempelan");
+  }
+  // peta: Map idHalaman -> { l, t, r, b } atau null (menghapus potongan halaman itu). Diterapkan saat PDF dibuat.
+  aturPotong(peta, ket) {
+    this.catat();
+    for (const h of this.halaman) {
+      if (!peta.has(h.id)) continue;
+      const p = peta.get(h.id);
+      if (p) h.potong = Object.assign({}, p); else delete h.potong;
+    }
+    if (ket) this.catatLog(ket.aksi, ket.detail);
+    this.kabari("tempelan");
+  }
+  // Mengganti berkas sumber (mis. hasil Isi Formulir) untuk semua halaman yang memakainya; sumber lama tetap disimpan
+  // supaya Urungkan bisa mengembalikannya.
+  // daftar: [{ id: idSumberLama, bytes }]; satu langkah Urungkan untuk semuanya. Mengembalikan peta idLama -> idBaru.
+  gantiSumber(daftar, ket) {
+    this.catat();
+    const peta = new Map();
+    for (const { id: idLama, bytes } of daftar) {
+      const lama = this.sumber.get(idLama);
+      const id = idBaru("src");
+      this.sumber.set(id, { bytes, nama: lama.nama, sandi: null, jumlah: lama.jumlah });
+      peta.set(idLama, id);
+    }
+    for (const h of this.halaman) if (peta.has(h.sumber)) h.sumber = peta.get(h.sumber);
+    if (ket) this.catatLog(ket.aksi, ket.detail);
+    this.kabari("struktur");
+    return peta;
+  }
+  aturMeta(opsi, ket) {
+    this.catat();
+    this.meta = opsi ? Object.assign({}, opsi) : null;
+    if (ket) this.catatLog(ket.aksi, ket.detail);
+    this.kabari("tempelan");
+  }
   teksNomor(urutan) { // urutan berbasis 0 dalam dokumen
     const n = this.nomor;
     if (!n) return null;
@@ -194,6 +251,6 @@ export class Dokumen {
   }
 
   ringkasan() {
-    return { nama: this.nama, halaman: this.jumlah, tempelan: this.halaman.reduce((a, h) => a + h.tempelan.length, 0), nomor: !!this.nomor };
+    return { nama: this.nama, halaman: this.jumlah, tempelan: this.halaman.reduce((a, h) => a + h.tempelan.length, 0), nomor: !!this.nomor, watermark: !!this.watermark, ukuran: !!this.ukuranHalaman, meta: !!this.meta, potong: this.halaman.filter((h) => h.potong).length };
   }
 }

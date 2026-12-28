@@ -92,7 +92,7 @@ async function ujiPC() {
     await c.buka(URL_APP, 2500);
 
     await bagian("Beranda", c, async () => {
-      cek("Beranda: 5 kategori, 13 kartu, chip kategori untuk lompat", (await c.ev(`document.querySelectorAll('.kategori').length`)) === 5 && (await c.ev(`document.querySelectorAll('.kartu-aksi').length`)) === 13 && (await c.ev(`document.querySelectorAll('.kategori-nav .chip').length`)) === 5);
+      cek("Beranda: 5 kategori, 22 kartu, chip kategori untuk lompat", (await c.ev(`document.querySelectorAll('.kategori').length`)) === 5 && (await c.ev(`document.querySelectorAll('.kartu-aksi').length`)) === 22 && (await c.ev(`document.querySelectorAll('.kategori-nav .chip').length`)) === 5);
       await c.ev(`document.getElementById('beranda').scrollTop = 0`);
       await c.klik('.kategori-nav [data-ke="kat-data"]');
       await tidur(700);
@@ -330,6 +330,7 @@ async function ujiPC() {
       const n0 = await p.jumlahSimpan();
       await p.tombolDialog("Kompres dan simpan");
       const [s] = await p.ambilSimpan(n0);
+      await p.tombolDialog("Selesai"); // dialog tetap terbuka menampilkan panel hasil
       const bytes = Buffer.from(s.b64, "base64");
       const hasil = tulis("Besar_kecil.pdf", bytes);
       const lama = berkasUji["Besar.pdf"][0].length;
@@ -352,6 +353,7 @@ async function ujiPC() {
       const n1 = await p.jumlahSimpan();
       await p.tombolDialog("Kompres dan simpan");
       const [s2] = await p.ambilSimpan(n1);
+      await p.tombolDialog("Selesai"); // dialog tetap terbuka menampilkan panel hasil
       const ringan = Buffer.from(s2.b64, "base64");
       cek("Kompres ringan lebih besar dari maksimal tetapi tetap lebih kecil dari asli", ringan.length > bytes.length && ringan.length < lama, [bytes.length, ringan.length, lama]);
       await p.tutupToast();
@@ -367,6 +369,7 @@ async function ujiPC() {
       const n2 = await p.jumlahSimpan();
       await p.tombolDialog("Kompres dan simpan");
       const [s3] = await p.ambilSimpan(n2);
+      await p.tombolDialog("Selesai"); // dialog tetap terbuka menampilkan panel hasil
       const sandi = tulis("BesarSandi_kecil.pdf", Buffer.from(s3.b64, "base64"));
       cek("PDF bersandi: hasil tetap meminta sandi, terbuka dengan sandi aslinya, dan lebih kecil", /Incorrect password|Command Line Error|GALAT/i.test(pdfinfo(sandi)) && /Pages:\s+2/.test(pdfinfo(sandi, ["-upw", "rahasia"])) && /print:yes copy:yes change:yes/.test(pdfinfo(sandi, ["-upw", "rahasia"])) && Buffer.from(s3.b64, "base64").length < berkasUji["BesarSandi.pdf"][0].length * 0.5, pdfinfo(sandi).slice(0, 120));
       await p.tutupToast();

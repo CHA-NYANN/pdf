@@ -58,6 +58,16 @@ export async function bacaKataKunci(pdf) {
   try { const m = await pdf.getMetadata(); return (m && m.info && m.info.Keywords) || ""; } catch (e) { return ""; }
 }
 
+// Judul, Penulis, dan Subjek berkas (untuk mengisi dialog Metadata). Kosong bila tidak ada.
+export async function bacaInfoDokumen(pdf) {
+  try {
+    const m = await pdf.getMetadata();
+    const i = (m && m.info) || {};
+    const teks = (x) => (typeof x === "string" ? x : "");
+    return { judul: teks(i.Title), penulis: teks(i.Author), subjek: teks(i.Subject) };
+  } catch (e) { return { judul: "", penulis: "", subjek: "" }; }
+}
+
 // Menggambar satu halaman ke Blob gambar (untuk "Simpan sebagai JPG/PNG"). Sisi terpanjang dibatasi supaya memori aman.
 export async function halamanKeBlob(halamanPdf, { skala = 3, format = "png", kualitas = 0.92 } = {}) {
   const dasar = halamanPdf.getViewport({ scale: 1 });

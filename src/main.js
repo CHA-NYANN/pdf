@@ -7,22 +7,25 @@ import { mulaiInfo } from "./ui/info.js";
 import { bukaDialog, konfirmasi, pesan, toast, muat, selesaiMuat, jeda, esc } from "./ui/dialog.js";
 import { Dokumen } from "./inti/dokumen.js";
 import { bacaKeywords } from "./inti/riwayat.js";
-import { bukaPdf, infoHalaman, bacaIzin, bacaKataKunci, SandiDiperlukan } from "./layanan/pdfjs.js";
+import { bukaPdf, infoHalaman, bacaIzin, bacaKataKunci, bacaInfoDokumen, SandiDiperlukan } from "./layanan/pdfjs.js";
 import { pilihBerkas, daftarTerbaru, catatTerbaru, hapusTerbaru, bukaTerbaru, ukuranTeks, kenaliBerkas, daftarTtd, hapusTtd } from "./layanan/berkas.js";
 import { dukungBagikan, ambilBerkasDibagikan } from "./layanan/bagikan.js";
 import { jenisGambar } from "./layanan/gambar.js";
 import { buatQrPng } from "./layanan/qr.js";
+import "./layanan/rasterisasi.js"; // memasang penggambar halaman untuk Sensor Permanen
 import { Editor, htmlEditor } from "./tampilan/editor.js";
 import { Fitur } from "./tampilan/fitur.js";
 import { Alat } from "./tampilan/alat.js";
 import { TampilanData, htmlData } from "./tampilan/data.js";
 import { bukaMasukan, masukanAktif } from "./tampilan/masukan.js";
-import { VERSI, UNDUHAN, INSTANSI } from "./konfigurasi.js";
+import { VERSI, UNDUHAN, INSTANSI, KOMPRES_URL } from "./konfigurasi.js";
 
 // Beranda dikelompokkan seperti LUNPIA 2.x: [id, judul, ikon, [[aksi, ikon, judul, keterangan]]]
 const KATEGORI = [
   ["konversi", "Konversi Dokumen", "berkas", [
     ["berkaspdf", "berkas", "Berkas ke PDF", "Ubah gambar dan teks menjadi PDF"],
+    ["scan", "kamera", "Scan ke PDF", "Foto dokumen dengan kamera menjadi PDF"],
+    ["pdfgambar", "gambar", "PDF ke Gambar", "Simpan tiap halaman sebagai JPG atau PNG"],
   ]],
   ["alat", "Alat PDF", "pisah", [
     ["buka", "buka", "Buka PDF", "Lihat dan sunting dokumen"],
@@ -30,10 +33,17 @@ const KATEGORI = [
     ["pisah", "pisah", "Pisah PDF", "Pecah menjadi beberapa berkas"],
     ["putar", "putar", "Putar PDF", "Perbaiki arah halaman"],
     ["nomor", "nomor", "Nomor Halaman", "Angka, romawi, atau huruf"],
+    ["watermark", "watermark", "Watermark", "Tulisan atau logo samar di setiap halaman"],
+    ["formulir", "formulir", "Isi Formulir PDF", "Isi kolom formulir lalu ratakan menjadi PDF biasa"],
+    ["potong", "potong", "Potong Halaman", "Buang tepi kosong atau bagian yang tidak perlu"],
+    ["ukuran", "ukuran", "Standarkan Ukuran", "Samakan semua halaman ke A4, F4, dan lainnya"],
+    ["metadata", "metadata", "Metadata", "Judul, penulis, subjek, dan kata kunci"],
+    ["sensor", "sensor", "Sensor Permanen", "Tutup bagian dokumen dengan kotak hitam yang tidak bisa dibuka lagi"],
     ["ttd", "ttd", "Tanda Tangan Manual", "Tempel tanda tangan atau paraf"],
     ["ttdotomatis", "ttdOtomatis", "Tanda Tangan Otomatis", "Tempel di banyak halaman sekaligus"],
     ["sandi", "kunciSandi", "Password", "Lindungi dengan kata sandi"],
     ["kunci", "gembok", "Kunci PDF", "Cegah perubahan isi"],
+    ["bukakunci", "gembokBuka", "Buka Kunci PDF", "Simpan salinan tanpa kata sandi"],
     ["kompres", "kompres", "Kompres PDF", "Perkecil ukuran berkas"],
   ]],
   ["qr", "QR Code", "qr", [
@@ -45,7 +55,7 @@ const KATEGORI = [
   ]],
 ];
 
-const PERLU_UBAH = ["putar", "pisah", "gabung", "hapus", "nomor", "teks", "gambar", "sandi", "kunci", "bentuk"];
+const PERLU_UBAH = ["putar", "pisah", "gabung", "hapus", "nomor", "watermark", "potong", "ukuran", "metadata", "teks", "gambar", "sandi", "kunci", "bentuk", "sensor"];
 const PERLU_TTD = ["ttd", "ttdotomatis"];
 
 class IzinDitolak extends Error {}
@@ -140,7 +150,7 @@ class Aplikasi {
         <section class="lanjut" hidden></section>
         <section class="sambutan">
           <h1>Buka PDF Anda</h1>
-          <p>Lihat atau sunting PDF. Semua berkas diproses di perangkat Anda.</p>
+          <p>Lihat atau sunting PDF. Semua berkas diproses di perangkat Anda${KOMPRES_URL ? ", kecuali bila Anda sendiri memilih Kompres mendalam (online)" : ""}.</p>
           <button type="button" class="tombol utama" data-aksi-cepat="buka">${ikon("buka")}<span>Pilih berkas</span></button>
         </section>
         <nav class="nav-bawah" aria-label="Pindah ke bagian">${[...KATEGORI.map(([id, judul, ik]) => [id, judul, ik]), ["terbaru", "Berkas Terbaru", "riwayat"]].map(([id, judul, ik]) => `<button type="button" data-ke="kat-${id}" aria-label="${judul}" title="${judul}">${ikon(ik)}</button>`).join("")}</nav>
@@ -262,6 +272,7 @@ class Aplikasi {
         if (awal && i === 0) {
           dok.izin = daftar.length > 1 ? null : izin;
           const kk = bacaKeywords(await bacaKataKunci(pdf));
+          dok.infoAsli = await bacaInfoDokumen(pdf);
           dok.kataKunci = kk.bersih;
           dok.log = kk.log;
         }
@@ -311,6 +322,13 @@ class Aplikasi {
     return true;
   }
 
+  // Membuka hasil sebuah alat (mis. Kompres) langsung di penyunting lalu menjalankan alat lanjutan ("Lanjutkan ke alat lain").
+  async lanjutkanKe({ bytes, nama }, aksi) {
+    if (!(await this.bukaBanyak([{ nama, bytes, ukuran: bytes.length }], nama))) return false;
+    if (aksi && aksi !== "editor") setTimeout(() => this.aksi(aksi), 80);
+    return true;
+  }
+
   async bukaSatu() {
     const [b] = await pilihBerkas({ jenis: "pdf" });
     if (!b) return false;
@@ -338,6 +356,7 @@ class Aplikasi {
     if (a === "buka") return this.bukaSatu();
     if (a === "gabung") return this.fitur.gabung({ baru: true });
     if (a === "berkaspdf") return this.alat.berkasKePdf();
+    if (a === "scan") return this.alat.scanKePdf();
     if (a === "kompres") return this.alat.kompres();
     if (a === "qrbuat") return this.alat.qrBuat();
     if (a === "qrpindai") return this.alat.qrPindai();
@@ -350,6 +369,7 @@ class Aplikasi {
   boleh(a) {
     const izin = this.dok && this.dok.izin;
     if (!izin) return true;
+    if (a === "formulir") return !!(izin.filling_forms || izin.editing); // mengisi formulir punya izin sendiri
     if (PERLU_UBAH.includes(a)) return !!izin.editing;
     if (PERLU_TTD.includes(a)) return !!izin.signing;
     return true;
@@ -363,6 +383,7 @@ class Aplikasi {
       case "beranda": return this.tampil("beranda"); // dokumen tetap terbuka; bisa dilanjutkan dari Beranda
       case "buka": return this.bukaSatu();
       case "simpan": return f.simpan();
+      case "pdfgambar": return f.simpan({ formatAwal: "jpg", akhiran: "_gambar" });
       case "bagikan": return f.bagikanDokumen();
       case "urung": return this.dok && this.dok.urungkan();
       case "ulang": return this.dok && this.dok.ulangi();
@@ -372,15 +393,22 @@ class Aplikasi {
       case "gabung": return f.gabung();
       case "hapus": return this.alat.hapusHalaman();
       case "nomor": return f.nomor();
+      case "watermark": return f.watermark();
+      case "formulir": return f.formulir();
+      case "potong": return f.potong();
+      case "ukuran": return f.ukuran();
+      case "metadata": return f.metadata();
       case "ttd": return f.ttd();
       case "ttdotomatis": return f.ttdOtomatis();
       case "teks": return f.teks();
       case "gambar": return f.gambar();
       case "koreksi": return this.editor.alihKoreksi();
       case "bentuk": return this.editor.alihBentuk();
+      case "sensor": return this.editor.alihSensor();
       case "banding": return this.editor.banding.alih();
       case "sandi": return f.sandi();
       case "kunci": return f.kunci();
+      case "bukakunci": return f.bukaKunci();
     }
   }
 

@@ -5,6 +5,8 @@ import { PDFDocument, PDFName, PDFNumber, PDFArray, PDFDict, PDFRef, PDFRawStrea
 import { unzlibSync, zlibSync } from "fflate";
 
 export const TINGKAT = {
+  // Selektif: hanya gambar yang berat (>= minByte) yang diperkecil, dengan mutu tinggi; gambar ringan dan logo dibiarkan
+  selektif: { maks: 1600, mutu: 0.7, minByte: 120000, nama: "Selektif (kualitas tinggi)", ket: "Hanya gambar yang berat diperkecil; yang lain dibiarkan apa adanya" },
   less: { maks: 2000, mutu: 0.75, nama: "Kompresi ringan", ket: "Kualitas tinggi, ukuran sedikit berkurang" },
   recommended: { maks: 1200, mutu: 0.5, nama: "Kompresi sedang (disarankan)", ket: "Kualitas baik, ukuran jauh lebih kecil" },
   extreme: { maks: 720, mutu: 0.25, nama: "Kompresi maksimal", ket: "Kualitas lebih rendah, ukuran sekecil mungkin" },
@@ -186,7 +188,8 @@ function ubahUkuranAbu(g, w, h) {
 // bytes: PDF. opsi: { mode: "less"|"recommended"|"extreme", sandi?: kata sandi buka, enkripsi?: opsi encrypt untuk hasil }
 // Mengembalikan { bytes, awal, akhir, gambarDiperkecil, gambarTotal, lebihKecil }
 export async function kompresPdf(bytes, opsi, kemajuan) {
-  const { maks, mutu } = TINGKAT[opsi.mode] || TINGKAT.recommended;
+  // opsi.maks + opsi.mutu = tingkat khusus (dipakai pencarian target ukuran); selain itu opsi.mode
+  const { maks, mutu, minByte = 6000 } = opsi.maks && opsi.mutu ? opsi : (TINGKAT[opsi.mode] || TINGKAT.recommended);
   const muat = { updateMetadata: false };
   if (opsi.sandi !== undefined && opsi.sandi !== null) muat.password = opsi.sandi;
   let doc;
@@ -211,7 +214,7 @@ export async function kompresPdf(bytes, opsi, kemajuan) {
     try {
       const d = strm.dict;
       if (anak.has(ref.toString())) { lewati(ref, "anak SMask"); continue; }
-      if (strm.contents.length < 6000) { lewati(ref, "kecil"); continue; } // gambar kecil: tidak sepadan
+      if (strm.contents.length < minByte) { lewati(ref, "kecil"); continue; } // gambar kecil: tidak sepadan
       const im = nilai(d, "ImageMask");
       if (im instanceof PDFBool && im.asBoolean()) { lewati(ref, "ImageMask"); continue; }
       if (decodeBukanBawaan(d) || nilai(d, "Matte")) { lewati(ref, "Decode/Matte"); continue; }
@@ -253,4 +256,49 @@ export async function kompresPdf(bytes, opsi, kemajuan) {
   const hasil = await doc.save({ useObjectStreams: true });
   const lebihKecil = hasil.length < bytes.length;
   return { bytes: lebihKecil ? hasil : bytes, awal: bytes.length, akhir: lebihKecil ? hasil.length : bytes.length, gambarDiperkecil: diperkecil, gambarTotal: gambar.length, lebihKecil };
+}
+
+// ---------- target ukuran ----------
+// Tangga kekuatan dari yang paling lembut sampai paling kuat. Ukuran hasil makin kecil ke bawah, sehingga tingkat terlembut yang
+// masih memenuhi target bisa dicari dengan pencarian biner (3-4 kali kompres, bukan 8).
+export const TANGGA = Object.freeze([
+  { maks: 2000, mutu: 0.75 }, { maks: 1600, mutu: 0.65 }, { maks: 1200, mutu: 0.5 }, { maks: 1000, mutu: 0.4 },
+  { maks: 800, mutu: 0.3 }, { maks: 640, mutu: 0.25 }, { maks: 480, mutu: 0.2 }, { maks: 360, mutu: 0.15 },
+].map((x) => Object.freeze(x)));
+
+// Mencari tingkat terlembut (indeks terkecil) yang ukurannya <= target. ukuranDi(i) -> Promise<ukuran> untuk tingkat i.
+// Mengembalikan { indeks, ukuran, tercapai, percobaan }: bila bahkan tingkat terkuat tidak cukup, indeks = tingkat terkuat dan
+// tercapai = false. Mengandaikan ukuran tidak naik saat tingkat makin kuat.
+export async function cariTingkatTarget(jumlah, ukuranDi, target) {
+  const percobaan = [];
+  const coba = async (i) => { const u = await ukuranDi(i); percobaan.push([i, u]); return u; };
+  const terkuat = jumlah - 1;
+  const uTerkuat = await coba(terkuat);
+  if (uTerkuat > target) return { indeks: terkuat, ukuran: uTerkuat, tercapai: false, percobaan };
+  let lo = 0, hi = terkuat, ukuranHi = uTerkuat;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const u = await coba(mid);
+    if (u <= target) { hi = mid; ukuranHi = u; } else lo = mid + 1;
+  }
+  return { indeks: hi, ukuran: ukuranHi, tercapai: true, percobaan };
+}
+
+// Mengompres sampai ukuran <= target byte dengan tingkat selembut mungkin.
+// Mengembalikan seperti kompresPdf ditambah { target, tercapai, tingkat }. Berkas yang sudah <= target dikembalikan apa adanya.
+export async function kompresKeTarget(bytes, target, opsi, kemajuan) {
+  if (bytes.length <= target) return { bytes, awal: bytes.length, akhir: bytes.length, gambarDiperkecil: 0, gambarTotal: 0, lebihKecil: false, target, tercapai: true, tingkat: null, sudahMemenuhi: true };
+  const total = 1 + Math.ceil(Math.log2(TANGGA.length));
+  let ke = 0;
+  const cache = new Map();
+  const jalan = async (i) => {
+    if (!cache.has(i)) {
+      const mulai = ke++;
+      cache.set(i, await kompresPdf(bytes, Object.assign({}, opsi, TANGGA[i]), kemajuan ? (p) => kemajuan((mulai + p) / total) : undefined));
+    }
+    return cache.get(i);
+  };
+  const c = await cariTingkatTarget(TANGGA.length, async (i) => (await jalan(i)).akhir, target);
+  const h = await jalan(c.indeks);
+  return Object.assign({}, h, { target, tercapai: c.tercapai, tingkat: TANGGA[c.indeks], sudahMemenuhi: false });
 }

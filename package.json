@@ -1,7 +1,7 @@
 {
   "name": "lunpia-web",
   "private": true,
-  "version": "3.6.0",
+  "version": "3.7.0",
   "description": "LUNPIA - Layanan Unit PDF Integrasi Akurat (versi web/PWA)",
   "type": "module",
   "scripts": {
@@ -9,8 +9,8 @@
     "build": "node scripts/salin-pdfjs.mjs && vite build",
     "preview": "vite preview",
     "tes": "node tes/inti.test.mjs",
-    "tes:e2e": "node tes/e2e.mjs && node tes/e2e-fitur.mjs",
-    "tes:semua": "node tes/inti.test.mjs && node tes/data.test.mjs && node tes/fitur.test.mjs && node tes/masukan.test.mjs && node tes/bentuk.test.mjs && node tes/urutan.test.mjs"
+    "tes:e2e": "node tes/e2e.mjs && node tes/e2e-fitur.mjs && node tes/e2e-tataletak.mjs && node tes/e2e-kompres-lanjut.mjs && node tes/e2e-sensor.mjs && node tes/e2e-potong.mjs && node tes/e2e-formulir.mjs && node tes/e2e-scan.mjs && node tes/e2e-bukakunci.mjs",
+    "tes:semua": "node tes/inti.test.mjs && node tes/data.test.mjs && node tes/fitur.test.mjs && node tes/masukan.test.mjs && node tes/bentuk.test.mjs && node tes/urutan.test.mjs && node tes/tataletak.test.mjs && node tes/targetkompres.test.mjs && node tes/sensor.test.mjs && node tes/kompresserver.test.mjs && node tes/potong.test.mjs && node tes/formulir.test.mjs && node tes/scan.test.mjs"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",
